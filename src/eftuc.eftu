@@ -183,6 +183,12 @@ fn suggest_help(err: str) -> str {
     if err.contains("stack overflow") {
         return "check your recursive function's base case to avoid infinite recursion"
     }
+    if err.contains("unknown property") {
+        return "check that the object is a map/struct (not nil/int) and the field name is spelled correctly"
+    }
+    if err.contains("interpolat") or err.contains("unclosed '{'") {
+        return "use single quotes '...' or '\\{' for a literal '{' inside strings"
+    }
     return "run 'eftu --help' for usage or check syntax near this line"
 }
 
