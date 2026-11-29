@@ -1,0 +1,64 @@
+# EftuScript v1.0.4 Deep Hardening & Regression Suite (VM + AOT)
+
+# 1. Negative list index read & write symmetry
+a = [10, 20, 30]
+assert(a[-1] == 30, "neg index get")
+a[-1] = 99
+assert(a[2] == 99 and a[-3] == 10, "neg index set")
+a[-3] = 77
+assert(a[0] == 77, "neg index set first")
+
+# 2. Mutable closure state persistence (AOT + VM parity)
+fn make_acc(start) {
+    val = start
+    return fn(x) {
+        val += x
+        return val
+    }
+}
+acc = make_acc(10)
+assert(acc(5) == 15, "closure call 1")
+assert(acc(7) == 22, "closure call 2 (must persist mutation!)")
+assert(acc(8) == 30, "closure call 3")
+
+# 3. EMap tombstone compaction under heavy insert/delete churn
+m = {}
+for i in 0..<5000 {
+    k = "req_{i}"
+    m[k] = i
+    m.delete(k)
+}
+assert(len(m) == 0, "map empty after churn")
+m["alive"] = 42
+assert(m["alive"] == 42 and len(m) == 1, "map usable after churn")
+
+# 4. JSON RFC 8259 safety for NaN, Infinity, and functions/closures (VM + AOT)
+nan_v = math.sqrt(-1.0)
+inf_v = math.pow(10.0, 400.0)
+j = json.encode([1, nan_v, inf_v, fn() { return 1 }])
+assert(j == "[1,null,null,null]", "json NaN/Inf/fn -> null")
+parsed = json.decode(j)
+assert(len(parsed) == 4 and parsed[0] == 1 and parsed[1] == nil and parsed[2] == nil and parsed[3] == nil, "json roundtrip")
+
+# 5. Exception unwinding across recursive calls + assert inside try/catch
+fn boom(n) {
+    if n == 0 { throw "DEEP_BOOM" }
+    return boom(n - 1)
+}
+caught = ""
+try { boom(8) } catch e { caught = e }
+assert(caught == "DEEP_BOOM", "deep unwind")
+
+assert_caught = false
+try { assert(false, "expected_err") } catch e { assert_caught = e.contains("expected_err") }
+assert(assert_caught, "assert inside try/catch")
+
+# 6. Compound index assignment on list & map
+d = {"x": 10}
+d["x"] += 5
+assert(d["x"] == 15, "map compound assign")
+lst = [1, 2, 3]
+lst[1] += 10
+assert(lst[1] == 12, "list compound assign")
+
+print("ALL v1.0.4 deep hardening tests PASSED!")

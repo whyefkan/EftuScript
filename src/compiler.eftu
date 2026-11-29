@@ -413,7 +413,7 @@ fn emit_expr(e, ctx) -> str {
         lseen = {}
         ci = 0
         while ci < len(caps) {
-            ldef.push("  EVal v_" + caps[ci] + " = _cl->caps[" + str(ci) + "];")
+            ldef.push("#define v_" + caps[ci] + " (_cl->caps[" + str(ci) + "])")
             lseen[caps[ci]] = true
             ci += 1
         }
@@ -438,6 +438,11 @@ fn emit_expr(e, ctx) -> str {
         ctx.consts = prev_consts
         ctx.cur_scope = prev_scope
         ldef.push("  ef_bt_pop(); ef_leave_fn(); return ev_nil();")
+        ci = 0
+        while ci < len(caps) {
+            ldef.push("#undef v_" + caps[ci])
+            ci += 1
+        }
         ldef.push("}")
         ctx.lam_defs.push(ldef.join("\n"))
         ccode = '({ EVal _lc = ev_closure(' + lid + ', ' + str(len(caps)) + ', "<lambda>"); '
