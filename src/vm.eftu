@@ -619,6 +619,24 @@ fn vm_invoke_fn(callee, arg_vals: list, st) {
     return nil
 }
 
+fn vm_call_gui(m: str, eargs: list, env, st) {
+    if m == "canvas" { return gui.canvas(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st)) }
+    if m == "free" { return gui.free(vm_eval_expr(eargs[0], env, st)) }
+    if m == "clear" { return gui.clear(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st)) }
+    if m == "pixel" { return gui.pixel(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st)) }
+    if m == "get_pixel" { return gui.get_pixel(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st)) }
+    if m == "rect" { return gui.rect(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st)) }
+    if m == "round_rect" { return gui.round_rect(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st)) }
+    if m == "circle" { return gui.circle(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st)) }
+    if m == "line" { return gui.line(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st)) }
+    if m == "text" {
+        sc = len(eargs) >= 6 ? vm_eval_expr(eargs[5], env, st) : 1
+        return gui.text(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), sc)
+    }
+    if m == "save_ppm" { return gui.save_ppm(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st)) }
+    throw "unknown gui method '." + m + "'"
+}
+
 fn vm_eval_call(e, env, st) {
     if e.callee.kind == "Member" {
         if e.callee.object.kind == "Ident" {
@@ -908,6 +926,7 @@ fn vm_eval_call(e, env, st) {
                 if m == "collect" { return gc.collect() }
                 if m == "stats" { return gc.stats() }
             }
+            if mod == "gui" { return vm_call_gui(m, e.args, env, st) }
         }
 
         obj = vm_eval_expr(e.callee.object, env, st)
@@ -964,17 +983,13 @@ fn vm_eval_call(e, env, st) {
         if m == "flatten" {
             out = []
             for el in obj {
-                is_l = false
-                try { el.join(""); is_l = true } catch _ { is_l = false }
-                if is_l { for x in el { out.push(x) } } else { out.push(el) }
+                if typeof(el) == "list" { for x in el { out.push(x) } } else { out.push(el) }
             }
             return out
         }
         if m == "count" {
             sub = vm_eval_expr(e.args[0], env, st)
-            is_l = false
-            try { obj.join(""); is_l = true } catch _ { is_l = false }
-            if is_l {
+            if typeof(obj) == "list" {
                 c = 0
                 for el in obj { if el == sub { c += 1 } }
                 return c
@@ -1019,6 +1034,7 @@ fn vm_eval_call(e, env, st) {
             return nil
         }
         if cname == "str" { return str(vm_eval_expr(e.args[0], env, st)) }
+        if cname == "typeof" { return typeof(vm_eval_expr(e.args[0], env, st)) }
         if cname == "int" { return int(vm_eval_expr(e.args[0], env, st)) }
         if cname == "float" { return float(vm_eval_expr(e.args[0], env, st)) }
         if cname == "len" { return len(vm_eval_expr(e.args[0], env, st)) }

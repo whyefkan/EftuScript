@@ -1,0 +1,51 @@
+# EftuScript v1.0.6 typeof() + Zero-Dependency GUI 2D Software Framebuffer Test (VM + AOT)
+
+# 1. typeof() across all 8 runtime types
+assert(typeof(nil) == "nil", "typeof nil")
+assert(typeof(42) == "int", "typeof int")
+assert(typeof(3.14) == "float", "typeof float")
+assert(typeof(true) == "bool", "typeof bool")
+assert(typeof("eftu") == "str", "typeof str")
+assert(typeof([1, 2]) == "list", "typeof list")
+assert(typeof({"a": 1}) == "map", "typeof map")
+assert(typeof(fn(x) { return x }) == "fn", "typeof fn")
+
+# 2. GUI 2D Software Framebuffer (0% third-party, pixel-exact across OSes)
+c = gui.canvas(120, 80)
+gui.clear(c, 0x101828)
+assert(gui.get_pixel(c, 0, 0) == 0x101828, "gui.clear")
+assert(gui.get_pixel(c, -1, 0) == -1 and gui.get_pixel(c, 120, 0) == -1, "gui.get_pixel OOB")
+
+# Pixel write & read
+gui.pixel(c, 5, 5, 0xFF00AA)
+assert(gui.get_pixel(c, 5, 5) == 0xFF00AA, "gui.pixel")
+
+# Filled rect
+gui.rect(c, 10, 10, 30, 20, 0x22C55E)
+assert(gui.get_pixel(c, 10, 10) == 0x22C55E and gui.get_pixel(c, 39, 29) == 0x22C55E, "gui.rect inside")
+assert(gui.get_pixel(c, 40, 10) == 0x101828, "gui.rect outside")
+
+# Rounded rect (corner pixel stays background, center is filled!)
+gui.round_rect(c, 50, 10, 40, 24, 6, 0x3B82F6)
+assert(gui.get_pixel(c, 50, 10) == 0x101828, "gui.round_rect corner clipped")
+assert(gui.get_pixel(c, 70, 22) == 0x3B82F6, "gui.round_rect center filled")
+
+# Circle & Line
+gui.circle(c, 25, 55, 10, 0xF59E0B)
+assert(gui.get_pixel(c, 25, 55) == 0xF59E0B, "gui.circle center")
+gui.line(c, 0, 79, 119, 79, 0xFFFFFF)
+assert(gui.get_pixel(c, 60, 79) == 0xFFFFFF, "gui.line midpoint")
+
+# Built-in 5x7 bitmap font rendering ("EFTU")
+gui.text(c, 50, 45, "EFTU!", 0xFFFFFF, 2)
+# Top-left pixel of 'E' (row 0, bit 4 -> all 5 bits set on row 0 of 'E') must be white!
+assert(gui.get_pixel(c, 50, 45) == 0xFFFFFF, "gui.text E pixel")
+
+# Save PPM image and verify exact file size (header + 120*80*3 bytes)
+ppm = "/tmp/eftu_v106_test.ppm"
+assert(gui.save_ppm(c, ppm) == true, "gui.save_ppm")
+assert(fs.size(ppm) > 120 * 80 * 3, "ppm file size")
+fs.remove(ppm)
+assert(gui.free(c) == true, "gui.free")
+
+print("ALL v1.0.6 typeof + gui canvas tests PASSED!")

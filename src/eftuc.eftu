@@ -7,7 +7,7 @@ import "bytecode.eftu"
 import "elf64.eftu"
 import "diag.eftu"
 
-const VERSION = "EftuScript 1.0.5"
+const VERSION = "EftuScript 1.0.6"
 
 fn infer_expr_type(e, env_types) -> str {
     if e == nil { return "nil" }

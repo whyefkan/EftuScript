@@ -736,6 +736,22 @@ fn emit_call(e, ctx) -> str {
             if mod == "router" {
                 if m == "match" { return "ef_fn_std_router_match(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
             }
+            if mod == "gui" {
+                if m == "canvas" { return "ef_gui_canvas(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "free" { return "ef_gui_free(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "clear" { return "ef_gui_clear(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "pixel" { return "ef_gui_pixel(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ")" }
+                if m == "get_pixel" { return "ef_gui_get_pixel(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")" }
+                if m == "rect" { return "ef_gui_rect(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ")" }
+                if m == "round_rect" { return "ef_gui_round_rect(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ", " + emit_expr(e.args[6], ctx) + ")" }
+                if m == "circle" { return "ef_gui_circle(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ")" }
+                if m == "line" { return "ef_gui_line(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ")" }
+                if m == "text" {
+                    sc = len(e.args) >= 6 ? emit_expr(e.args[5], ctx) : "ev_int(1)"
+                    return "ef_gui_text(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + sc + ")"
+                }
+                if m == "save_ppm" { return "ef_gui_save_ppm(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+            }
             if mod == "task" {
                 if m == "spawn" { return "ef_task_spawn(ef_fn_" + e.args[0].name + ")" }
                 if m == "wait_all" { return "ef_task_wait_all()" }
@@ -849,6 +865,7 @@ fn emit_call(e, ctx) -> str {
             return code
         }
         if fname == "str" { return "ef_str(" + emit_expr(e.args[0], ctx) + ")" }
+        if fname == "typeof" { return "ef_typeof(" + emit_expr(e.args[0], ctx) + ")" }
         if fname == "int" { return "ef_int_conv(" + emit_expr(e.args[0], ctx) + ")" }
         if fname == "float" { return "ef_float_conv(" + emit_expr(e.args[0], ctx) + ")" }
         if fname == "len" { return "ef_len(" + emit_expr(e.args[0], ctx) + ")" }

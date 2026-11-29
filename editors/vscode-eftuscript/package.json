@@ -2,7 +2,7 @@
   "name": "eftuscript",
   "displayName": "EftuScript Language Support",
   "description": "Syntax highlighting and language support for EftuScript (.eftu)",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "publisher": "efkan",
   "engines": { "vscode": "^1.70.0" },
   "categories": ["Programming Languages"],
