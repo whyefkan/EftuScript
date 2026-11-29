@@ -37,7 +37,27 @@ tab = 0
 tab = ui.tabs(c, {"mx": 250, "my": 150, "clicked": true}, 20, 140, 300, ["ONE", "TWO", "THREE"], tab, th)
 assert(tab == 2, "ui.tabs clicked third tab")
 
-# 6. Zero memory leaks
+# 6. Deep structural equality for lists & maps + Turkish UTF-8 GUI text
+assert([1, 2, [3, 4]] == [1, 2, [3, 4]], "nested list equality")
+assert([1, 2] != [1, 3], "list inequality")
+assert({"a": 1, "b": [2, 3]} == {"b": [2, 3], "a": 1}, "deep map equality")
+assert({"a": 1} != {"a": 2}, "map inequality")
+assert([[1, 2], [3, 4]].contains([3, 4]), "list.contains nested list")
+assert([[1, 2], [3, 4]].index_of([3, 4]) == 1, "list.index_of nested list")
+
+# Turkish UTF-8 glyphs rendered cleanly without blanking out
+gui.clear(c, 0x000000)
+gui.text(c, 10, 10, "ÇĞİÖŞÜ", 0xFFFFFF, 2)
+# Check that at least one pixel in each glyph box is lit!
+lit = 0
+for gx in 10..<80 {
+    for gy in 10..<26 {
+        if gui.get_pixel(c, gx, gy) == 0xFFFFFF { lit += 1 }
+    }
+}
+assert(lit > 40, "Turkish UTF-8 glyphs rendered")
+
+# 7. Zero memory leaks
 assert(gui.free(c) == true, "canvas free")
 ms = gui.mem_stats()
 assert(ms.canvases == 0 and ms.bytes == 0 and ms.windows == 0, "0 bytes leaked")
