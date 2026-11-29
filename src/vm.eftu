@@ -622,6 +622,7 @@ fn vm_invoke_fn(callee, arg_vals: list, st) {
 fn vm_call_gui(m: str, eargs: list, env, st) {
     if m == "canvas" { return gui.canvas(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st)) }
     if m == "free" { return gui.free(vm_eval_expr(eargs[0], env, st)) }
+    if m == "resize" { return gui.resize(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st)) }
     if m == "clear" { return gui.clear(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st)) }
     if m == "pixel" { return gui.pixel(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st)) }
     if m == "get_pixel" { return gui.get_pixel(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st)) }

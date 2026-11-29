@@ -757,6 +757,7 @@ fn emit_call(e, ctx) -> str {
             if mod == "gui" {
                 if m == "canvas" { return "ef_gui_canvas(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
                 if m == "free" { return "ef_gui_free(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "resize" { return "ef_gui_resize(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")" }
                 if m == "clear" { return "ef_gui_clear(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
                 if m == "pixel" { return "ef_gui_pixel(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ")" }
                 if m == "get_pixel" { return "ef_gui_get_pixel(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")" }

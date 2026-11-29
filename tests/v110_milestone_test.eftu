@@ -57,7 +57,21 @@ for gx in 10..<80 {
 }
 assert(lit > 40, "Turkish UTF-8 glyphs rendered")
 
-# 7. Zero memory leaks
+# 7. Lowercase vs Uppercase distinct glyphs + gui.resize exact memory tracking
+gui.clear(c, 0x000000)
+gui.text(c, 10, 10, "A", 0xFFFFFF, 1)
+gui.text(c, 30, 10, "a", 0xFFFFFF, 1)
+# 'A' has top row lit (y=10), lowercase 'a' starts at y=12 (y=10 is blank)
+a_top = 0
+for x in 10..<15 { if gui.get_pixel(c, x, 10) == 0xFFFFFF { a_top += 1 } }
+lo_top = 0
+for x in 30..<35 { if gui.get_pixel(c, x, 10) == 0xFFFFFF { lo_top += 1 } }
+assert(a_top > 0 and lo_top == 0, "true lowercase vs uppercase glyphs")
+
+assert(gui.resize(c, 640, 480) == true, "gui.resize")
+assert(gui.mem_stats().bytes == 640 * 480 * 4, "gui.resize exact byte tracking")
+
+# 8. Zero memory leaks
 assert(gui.free(c) == true, "canvas free")
 ms = gui.mem_stats()
 assert(ms.canvases == 0 and ms.bytes == 0 and ms.windows == 0, "0 bytes leaked")

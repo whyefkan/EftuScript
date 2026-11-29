@@ -210,30 +210,35 @@ fn close_tab(st, idx: int) {
 }
 
 fn render_ide(c, ev, st) {
+    W = st.w
+    H = st.h
+    term_h = 160
+    if H < 360 { term_h = 100 }
+    ed_bottom = H - 24 - term_h
     gui.clear(c, C_BG)
     mx = ev.get("mx", -1)
     my = ev.get("my", -1)
     clk = ev.get("clicked", false)
     ch = ev.get("ch", "")
 
-    # 1. Top Toolbar (38px): Brand + Action Buttons (+NEW, OPEN, UNDO, SAVE, >RUN)
+    # 1. Top Toolbar (38px): Brand + Action Buttons
     gui.rect(c, 0, 0, W, 38, C_TOP)
     gui.rect(c, 0, 38, W, 1, C_BORDER)
     gui.circle(c, 20, 19, 6, C_ACCENT)
-    gui.text(c, 34, 15, "EFTUIDE", 0xFFFFFF, 1)
-    gui.text(c, 90, 15, "V1.1.0", C_MUTED, 1)
+    gui.text(c, 34, 15, "EftuIDE", 0xFFFFFF, 1)
+    gui.text(c, 86, 15, "v1.1.0", C_MUTED, 1)
 
-    new_clk  = draw_btn(c, ev, 168, 7, 64, 24, "+ NEW",  0x3F3F46, 0x52525B)
-    open_clk = draw_btn(c, ev, 238, 7, 62, 24, "OPEN",   0x3F3F46, 0x52525B)
-    undo_clk = draw_btn(c, ev, 306, 7, 62, 24, "UNDO",   0x3F3F46, 0x52525B)
-    save_clk = draw_btn(c, ev, W - 172, 7, 74, 24, "SAVE",  C_ACCENT, C_ACCENT_H)
-    run_clk  = draw_btn(c, ev, W - 90,  7, 78, 24, "> RUN", C_RUN,    C_RUN_H)
+    new_clk  = draw_btn(c, ev, 168, 7, 66, 24, "+ Yeni",   0x3F3F46, 0x52525B)
+    open_clk = draw_btn(c, ev, 240, 7, 56, 24, "Aç",       0x3F3F46, 0x52525B)
+    undo_clk = draw_btn(c, ev, 302, 7, 68, 24, "Geri Al",  0x3F3F46, 0x52525B)
+    save_clk = draw_btn(c, ev, W - 182, 7, 74, 24, "Kaydet",   C_ACCENT, C_ACCENT_H)
+    run_clk  = draw_btn(c, ev, W - 100, 7, 88, 24, "> Çalıştır", C_RUN,  C_RUN_H)
 
     if new_clk {
         st.new_seq += 1
         nn = "yeni_" + str(st.new_seq) + ".eftu"
         open_or_add_tab(st, nn, "/tmp/" + nn, ['# ' + nn, 'print("Merhaba EftuScript!")'])
-        st.status_msg = "YENI DOSYA: " + nn
+        st.status_msg = "Yeni dosya: " + nn
     }
     if open_clk {
         st.open_mode = not st.open_mode
@@ -243,7 +248,7 @@ fn render_ide(c, ev, st) {
     # 2. Left Sidebar Explorer (160px)
     gui.rect(c, 0, 39, 160, H - 63, C_SIDE)
     gui.rect(c, 160, 39, 1, H - 63, C_BORDER)
-    gui.text(c, 14, 50, "EXPLORER", C_MUTED, 1)
+    gui.text(c, 14, 50, "Dosyalar", C_MUTED, 1)
     gui.rect(c, 12, 64, 136, 1, C_BORDER)
 
     fi = 0
@@ -257,22 +262,22 @@ fn render_ide(c, ev, st) {
         gui.text(c, 28, fy + 7, SAMPLES[fi].name, is_act ? 0xFFFFFF : C_TEXT, 1)
         if fhov and clk {
             open_or_add_tab(st, SAMPLES[fi].name, "/tmp/" + SAMPLES[fi].name, SAMPLES[fi].code)
-            st.status_msg = "ACILDI: " + SAMPLES[fi].name
+            st.status_msg = "Açıldı: " + SAMPLES[fi].name
         }
         fi += 1
     }
 
     # Sidebar shortcuts cheat-sheet
-    gui.text(c, 14, H - 154, "KISAYOLLAR:", C_MUTED, 1)
-    gui.text(c, 14, H - 138, "TIKLA: IMLEC KOY", C_MUTED, 1)
-    gui.text(c, 14, H - 124, "OKLAR / HOME / END", C_MUTED, 1)
-    gui.text(c, 14, H - 110, "CTRL+A: TUMUNU SEC", C_MUTED, 1)
-    gui.text(c, 14, H - 96,  "CTRL+C/V/X: PANO", C_MUTED, 1)
-    gui.text(c, 14, H - 82,  "CTRL+Z: GERI AL", C_MUTED, 1)
-    gui.text(c, 14, H - 68,  "CTRL+S: KAYDET", C_MUTED, 1)
-    gui.text(c, 14, H - 54,  "F5/CTRL+R: CALISTIR", C_MUTED, 1)
+    gui.text(c, 14, H - 154, "Kısayollar:", C_MUTED, 1)
+    gui.text(c, 14, H - 138, "Tıkla: İmleç koy", C_MUTED, 1)
+    gui.text(c, 14, H - 124, "Oklar / Home / End", C_MUTED, 1)
+    gui.text(c, 14, H - 110, "Ctrl+A: Tümünü seç", C_MUTED, 1)
+    gui.text(c, 14, H - 96,  "Ctrl+C/V/X: Pano", C_MUTED, 1)
+    gui.text(c, 14, H - 82,  "Ctrl+Z: Geri al", C_MUTED, 1)
+    gui.text(c, 14, H - 68,  "Ctrl+S: Kaydet", C_MUTED, 1)
+    gui.text(c, 14, H - 54,  "F5/Ctrl+R: Çalıştır", C_MUTED, 1)
 
-    # 3. Multi-Tab Strip (x=161..960, y=39..68)
+    # 3. Multi-Tab Strip (x=161..W, y=39..68)
     ed_x = 161
     gui.rect(c, ed_x, 39, W - ed_x, 29, C_SIDE)
     gui.rect(c, ed_x, 68, W - ed_x, 1, C_BORDER)
@@ -288,7 +293,6 @@ fn render_ide(c, ev, st) {
         gui.rect(c, tx, 41, tw, 27, is_cur ? C_BG : 0x2D2D30)
         if is_cur { gui.rect(c, tx, 41, tw, 2, C_ACCENT) }
         gui.text(c, tx + 8, 51, tname, is_cur ? 0xFFFFFF : C_MUTED, 1)
-        # Close button 'x'
         xb_x = tx + tw - 18
         xhov = mx >= xb_x and mx < xb_x + 14 and my >= 45 and my < 63
         gui.text(c, xb_x + 3, 51, "x", xhov ? C_ERR : C_MUTED, 1)
@@ -299,25 +303,27 @@ fn render_ide(c, ev, st) {
     }
     if close_req >= 0 { close_tab(st, close_req) }
 
-    # Optional Quick-Open Bar (when OPEN clicked)
+    # Optional Quick-Open Bar (when Aç clicked)
     ed_y = 69
     if st.open_mode {
         gui.rect(c, ed_x, 69, W - ed_x, 32, 0x252526)
         gui.rect(c, ed_x, 100, W - ed_x, 1, C_ACCENT)
-        gui.text(c, ed_x + 10, 81, "DOSYA YOLU:", C_ACCENT, 1)
-        gui.round_rect(c, ed_x + 92, 74, 480, 22, 4, C_BG)
+        gui.text(c, ed_x + 10, 81, "Dosya Yolu:", C_ACCENT, 1)
+        box_w = W - ed_x - 245
+        if box_w < 140 { box_w = 140 }
+        gui.round_rect(c, ed_x + 92, 74, box_w, 22, 4, C_BG)
         gui.text(c, ed_x + 100, 81, st.open_path, 0xFFFFFF, 1)
-        load_clk = draw_btn(c, ev, ed_x + 580, 74, 64, 22, "AC", C_RUN, C_RUN_H)
-        canc_clk = draw_btn(c, ev, ed_x + 650, 74, 64, 22, "IPTAL", 0x4B5563, 0x6B7280)
+        load_clk = draw_btn(c, ev, ed_x + 100 + box_w, 74, 62, 22, "Aç", C_RUN, C_RUN_H)
+        canc_clk = draw_btn(c, ev, ed_x + 168 + box_w, 74, 64, 22, "İptal", 0x4B5563, 0x6B7280)
         if ch == "ESC" or canc_clk { st.open_mode = false; ch = "" }
         else if ch == "ENTER" or load_clk {
             p = st.open_path.trim()
             if p != "" and fs.exists(p) {
                 raw = fs.read(p)
                 open_or_add_tab(st, path.base(p), p, raw.split("\n"))
-                st.status_msg = "ACILDI: " + p
+                st.status_msg = "Açıldı: " + p
             } else {
-                st.status_msg = "BULUNAMADI: " + p
+                st.status_msg = "Bulunamadı: " + p
             }
             st.open_mode = false
             ch = ""
@@ -325,21 +331,23 @@ fn render_ide(c, ev, st) {
             if len(st.open_path) > 0 { st.open_path = st.open_path.slice(0, len(st.open_path) - 1) }
             ch = ""
         } else if len(ch) == 1 {
-            if len(st.open_path) < 70 { st.open_path = st.open_path + ch }
+            if len(st.open_path) < 80 { st.open_path = st.open_path + ch }
             ch = ""
         } else { ch = "" }
         ed_y = 101
     }
 
     doc = st.tabs[st.active]
-    ed_h = 415 - ed_y
+    ed_h = ed_bottom - ed_y
     gutter_w = 46
     text_x = ed_x + gutter_w + 12
+    max_cols = (W - text_x - 12) // 7
+    if max_cols < 20 { max_cols = 20 }
     gui.rect(c, ed_x, ed_y, gutter_w, ed_h, 0x1E1E1E)
     gui.rect(c, ed_x + gutter_w, ed_y, 1, ed_h, 0x2D2D30)
 
     # Click ANYWHERE in editor -> exact (cur_line, cur_col) caret positioning!
-    if clk and mx >= ed_x and mx < W and my >= ed_y and my < 415 {
+    if clk and mx >= ed_x and mx < W and my >= ed_y and my < ed_bottom {
         li = (my - ed_y - 8) // 18
         if li < 0 { li = 0 }
         if li >= len(doc.lines) { li = len(doc.lines) - 1 }
@@ -505,7 +513,7 @@ fn render_ide(c, ev, st) {
         }
         lnum = str(li + 1)
         gui.text(c, ed_x + 36 - len(lnum) * 6, ly, lnum, li == doc.cur_line ? 0xFFFFFF : C_MUTED, 1)
-        draw_highlighted_line(c, text_x, ly, doc.lines[li], 102)
+        draw_highlighted_line(c, text_x, ly, doc.lines[li], max_cols)
         if li == doc.cur_line and not doc.sel_all {
             cx = text_x + doc.cur_col * 7
             if cx < W - 10 { gui.rect(c, cx, ly - 2, 2, 12, 0xFFFFFF) }
@@ -518,34 +526,36 @@ fn render_ide(c, ev, st) {
         r = run_editor_code(doc.lines, doc.name)
         st.console_ok = r.ok
         st.console_lines = r.lines
-        st.status_msg = r.ok ? "CALISTIRILDI (OK)" : "HATA ALINDI"
+        st.status_msg = r.ok ? "Çalıştırıldı (OK)" : "Hata alındı"
     }
     if save_clk {
         fs.write(doc.path, doc.lines.join("\n") + "\n")
-        st.status_msg = "KAYDEDILDI: " + doc.path
+        st.status_msg = "Kaydedildi: " + doc.path
     }
 
-    # 4. Bottom Output Console Panel (y=416..576)
-    gui.rect(c, ed_x, 415, W - ed_x, 1, C_BORDER)
-    gui.rect(c, ed_x, 416, W - ed_x, 160, C_TERM)
-    gui.rect(c, ed_x, 416, W - ed_x, 24, C_SIDE)
-    gui.text(c, ed_x + 12, 424, "OUTPUT CONSOLE", 0xFFFFFF, 1)
-    gui.text(c, ed_x + 120, 424, st.status_msg, st.console_ok ? C_RUN : C_ERR, 1)
+    # 4. Bottom Output Console Panel (responsive!)
+    gui.rect(c, ed_x, ed_bottom, W - ed_x, 1, C_BORDER)
+    gui.rect(c, ed_x, ed_bottom + 1, W - ed_x, term_h, C_TERM)
+    gui.rect(c, ed_x, ed_bottom + 1, W - ed_x, 24, C_SIDE)
+    gui.text(c, ed_x + 12, ed_bottom + 9, "Çıktı Konsolu", 0xFFFFFF, 1)
+    gui.text(c, ed_x + 120, ed_bottom + 9, st.status_msg, st.console_ok ? C_RUN : C_ERR, 1)
 
+    max_term_ch = (W - ed_x - 24) // 6
+    if max_term_ch < 30 { max_term_ch = 30 }
     ci = 0
     while ci < len(st.console_lines) and ci < 7 {
-        cy = 448 + ci * 17
+        cy = ed_bottom + 33 + ci * 17
         col = ci == 0 ? C_MUTED : (st.console_ok ? C_TEXT : C_ERR)
         cln = st.console_lines[ci]
-        if len(cln) > 106 { cln = cln.slice(0, 106) }
+        if len(cln) > max_term_ch { cln = cln.slice(0, max_term_ch) }
         gui.text(c, ed_x + 12, cy, cln, col, 1)
         ci += 1
     }
 
     # 5. Bottom Status Bar (24px, VS Code Blue)
     gui.rect(c, 0, H - 24, W, 24, C_STATUS)
-    gui.text(c, 12, H - 16, "EFTUSCRIPT 1.1.0  |  " + doc.path, 0xFFFFFF, 1)
-    gui.text(c, W - 268, H - 16, "LN " + str(doc.cur_line + 1) + ", COL " + str(doc.cur_col + 1) + "  |  UTF-8  |  0% DEPS", 0xFFFFFF, 1)
+    gui.text(c, 12, H - 16, "EftuScript 1.1.0  |  " + doc.path, 0xFFFFFF, 1)
+    gui.text(c, W - 275, H - 16, "Satır " + str(doc.cur_line + 1) + ", Sütun " + str(doc.cur_col + 1) + "  |  UTF-8  |  0% Deps", 0xFFFFFF, 1)
 }
 
 t0_doc = make_tab(SAMPLES[0].name, "/tmp/" + SAMPLES[0].name, SAMPLES[0].code)
@@ -553,6 +563,8 @@ t0_doc.cur_line = 5
 t0_doc.cur_col = 14
 t1_doc = make_tab(SAMPLES[1].name, "/tmp/" + SAMPLES[1].name, SAMPLES[1].code)
 st = {
+    "w": W,
+    "h": H,
     "tabs": [t0_doc, t1_doc],
     "active": 0,
     "new_seq": 0,
@@ -560,8 +572,8 @@ st = {
     "open_path": "",
     "clip": "",
     "console_ok": true,
-    "console_lines": ["> Hazir! Kodu calistirmak icin RUN veya F5'e bas."],
-    "status_msg": "HAZIR"
+    "console_lines": ["> Hazır! Kodu çalıştırmak için Çalıştır veya F5'e bas."],
+    "status_msg": "Hazır"
 }
 
 args = sys.args()
@@ -570,7 +582,7 @@ if len(args) >= 2 and args[0] == "--screenshot" {
     r = run_editor_code(doc.lines, doc.name)
     st.console_ok = r.ok
     st.console_lines = r.lines
-    st.status_msg = r.ok ? "CALISTIRILDI (OK)" : "HATA ALINDI"
+    st.status_msg = r.ok ? "Çalıştırıldı (OK)" : "Hata alındı"
     render_ide(c, {"mx": 890, "my": 18, "down": false, "clicked": false, "ch": ""}, st)
     gui.save_ppm(c, args[1])
     gui.free(c)
@@ -588,6 +600,13 @@ if w < 0 {
 while gui.is_open(w) {
     ev = gui.poll(w)
     if not ev.open { break }
+    nw = ev.get("w", st.w)
+    nh = ev.get("h", st.h)
+    if nw >= 480 and nh >= 320 and (nw != st.w or nh != st.h) {
+        st.w = nw
+        st.h = nh
+        gui.resize(c, nw, nh)
+    }
     render_ide(c, ev, st)
     gui.present(w, c)
     time.sleep(16)
