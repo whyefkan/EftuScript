@@ -280,18 +280,73 @@ fn std_ui_theme(name: str) {
 }
 
 fn std_ui_panel(c: int, x: int, y: int, w: int, h: int, title: str, th) {
-    gui.rect_alpha(c, x + 4, y + 6, w, h, 0x000000, 75)
+    gui.rect_alpha(c, x + 2, y + 4, w, h, 0x000000, 45)
     gui.round_rect(c, x - 1, y - 1, w + 2, h + 2, 11, th.border)
     gui.round_rect(c, x, y, w, h, 10, th.panel)
     if title != "" {
-        gui.round_rect(c, x, y, w, 34, 10, th.border)
-        gui.rect(c, x, y + 24, w, 10, th.border)
-        gui.circle(c, x + 16, y + 17, 5, 0xEF4444)
-        gui.circle(c, x + 32, y + 17, 5, 0xF59E0B)
-        gui.circle(c, x + 48, y + 17, 5, 0x22C55E)
-        gui.text(c, x + 66, y + 10, title, th.text, 2)
+        gui.rect(c, x + 16, y + 14, 4, 16, th.accent)
+        gui.text(c, x + 28, y + 15, title, th.text, 2)
+        gui.rect(c, x + 16, y + 38, w - 32, 1, th.border)
     }
     return nil
+}
+
+fn std_ui_navbar(c: int, w: int, title: str, sub: str, th) {
+    gui.rect(c, 0, 0, w, 46, th.panel)
+    gui.rect(c, 0, 46, w, 1, th.border)
+    gui.circle(c, 22, 23, 7, th.accent)
+    gui.text(c, 38, 16, title, th.text, 2)
+    if sub != "" {
+        sw = len(sub) * 6 + 20
+        sx = w - sw - 16
+        gui.round_rect(c, sx, 11, sw, 24, 12, th.border)
+        gui.text(c, sx + 10, 19, sub, th.text, 1)
+    }
+    return nil
+}
+
+fn std_ui_badge(c: int, x: int, y: int, txt: str, col: int) {
+    bw = len(txt) * 6 + 20
+    gui.round_rect(c, x, y, bw, 22, 11, col)
+    gui.text(c, x + 10, y + 7, txt, 0xFFFFFF, 1)
+    return nil
+}
+
+fn std_ui_input(c: int, ev, x: int, y: int, w: int, h: int, txt: str, focused: bool, th) {
+    mx = ev.get("mx", -1)
+    my = ev.get("my", -1)
+    hit = mx >= x and mx < x + w and my >= y and my < y + h
+    foc = focused
+    if ev.get("clicked", false) { foc = hit }
+    out = txt
+    if foc {
+        ch = ev.get("ch", "")
+        if ch == "BACKSPACE" {
+            if len(out) > 0 { out = out.slice(0, len(out) - 1) }
+        } else if ch != "" and ch != "ENTER" {
+            if len(out) * 12 < w - 24 { out = out + ch }
+        }
+    }
+    bcol = foc ? th.accent : th.border
+    gui.round_rect(c, x - 1, y - 1, w + 2, h + 2, 7, bcol)
+    gui.round_rect(c, x, y, w, h, 6, th.bg)
+    ty = y + (h - 14) // 2
+    gui.text(c, x + 10, ty, out, th.text, 2)
+    if foc {
+        cx = x + 10 + len(out) * 12
+        if cx < x + w - 8 { gui.rect(c, cx, ty - 1, 2, 16, th.accent) }
+    }
+    return {"text": out, "focused": foc}
+}
+
+fn std_ui_vstack(x: int, y: int, gap: int) {
+    return {"x": x, "y": y, "gap": gap}
+}
+
+fn std_ui_next_y(ly, h: int) -> int {
+    cur = ly.y
+    ly.y = cur + h + ly.gap
+    return cur
 }
 
 fn std_ui_label(c: int, x: int, y: int, txt: str, sc: int, th) {
@@ -497,10 +552,26 @@ fn std_pure_source() -> str {
     L.push('  return {"bg": 0x0F172A, "panel": 0x1E293B, "border": 0x334155, "accent": 0x3B82F6, "accent_hover": 0x60A5FA, "accent_active": 0x2563EB, "text": 0xF8FAFC, "muted": 0x94A3B8, "success": 0x22C55E, "track": 0x334155, "btn_text": 0xFFFFFF}')
     L.push('}')
     L.push('fn std_ui_panel(c: int, x: int, y: int, w: int, h: int, title: str, th) {')
-    L.push('  gui.rect_alpha(c, x + 4, y + 6, w, h, 0x000000, 75); gui.round_rect(c, x - 1, y - 1, w + 2, h + 2, 11, th.border); gui.round_rect(c, x, y, w, h, 10, th.panel)')
-    L.push('  if title != "" { gui.round_rect(c, x, y, w, 34, 10, th.border); gui.rect(c, x, y + 24, w, 10, th.border); gui.circle(c, x + 16, y + 17, 5, 0xEF4444); gui.circle(c, x + 32, y + 17, 5, 0xF59E0B); gui.circle(c, x + 48, y + 17, 5, 0x22C55E); gui.text(c, x + 66, y + 10, title, th.text, 2) }')
+    L.push('  gui.rect_alpha(c, x + 2, y + 4, w, h, 0x000000, 45); gui.round_rect(c, x - 1, y - 1, w + 2, h + 2, 11, th.border); gui.round_rect(c, x, y, w, h, 10, th.panel)')
+    L.push('  if title != "" { gui.rect(c, x + 16, y + 14, 4, 16, th.accent); gui.text(c, x + 28, y + 15, title, th.text, 2); gui.rect(c, x + 16, y + 38, w - 32, 1, th.border) }')
     L.push('  return nil')
     L.push('}')
+    L.push('fn std_ui_navbar(c: int, w: int, title: str, sub: str, th) {')
+    L.push('  gui.rect(c, 0, 0, w, 46, th.panel); gui.rect(c, 0, 46, w, 1, th.border); gui.circle(c, 22, 23, 7, th.accent); gui.text(c, 38, 16, title, th.text, 2)')
+    L.push('  if sub != "" { sw = len(sub) * 6 + 20; sx = w - sw - 16; gui.round_rect(c, sx, 11, sw, 24, 12, th.border); gui.text(c, sx + 10, 19, sub, th.text, 1) }')
+    L.push('  return nil')
+    L.push('}')
+    L.push('fn std_ui_badge(c: int, x: int, y: int, txt: str, col: int) { bw = len(txt) * 6 + 20; gui.round_rect(c, x, y, bw, 22, 11, col); gui.text(c, x + 10, y + 7, txt, 0xFFFFFF, 1); return nil }')
+    L.push('fn std_ui_input(c: int, ev, x: int, y: int, w: int, h: int, txt: str, focused: bool, th) {')
+    L.push('  mx = ev.get("mx", -1); my = ev.get("my", -1); hit = mx >= x and mx < x + w and my >= y and my < y + h; foc = focused')
+    L.push('  if ev.get("clicked", false) { foc = hit }')
+    L.push('  out = txt; if foc { ch = ev.get("ch", ""); if ch == "BACKSPACE" { if len(out) > 0 { out = out.slice(0, len(out) - 1) } } else if ch != "" and ch != "ENTER" { if len(out) * 12 < w - 24 { out = out + ch } } }')
+    L.push('  gui.round_rect(c, x - 1, y - 1, w + 2, h + 2, 7, foc ? th.accent : th.border); gui.round_rect(c, x, y, w, h, 6, th.bg)')
+    L.push('  ty = y + (h - 14) // 2; gui.text(c, x + 10, ty, out, th.text, 2); if foc { cx = x + 10 + len(out) * 12; if cx < x + w - 8 { gui.rect(c, cx, ty - 1, 2, 16, th.accent) } }')
+    L.push('  return {"text": out, "focused": foc}')
+    L.push('}')
+    L.push('fn std_ui_vstack(x: int, y: int, gap: int) { return {"x": x, "y": y, "gap": gap} }')
+    L.push('fn std_ui_next_y(ly, h: int) -> int { cur = ly.y; ly.y = cur + h + ly.gap; return cur }')
     L.push('fn std_ui_label(c: int, x: int, y: int, txt: str, sc: int, th) { gui.text(c, x, y, txt, th.text, sc); return nil }')
     L.push('fn std_ui_button(c: int, ev, x: int, y: int, w: int, h: int, label: str, th) -> bool {')
     L.push('  mx = ev.get("mx", -1); my = ev.get("my", -1); hov = mx >= x and mx < x + w and my >= y and my < y + h; clk = hov and ev.get("clicked", false)')

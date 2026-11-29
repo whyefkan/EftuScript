@@ -1,68 +1,77 @@
-# EftuScript v1.0.8 Native Zero-Dependency GUI Demo
+# EftuScript v1.0.9 Real Native Desktop App Demo (0% Third-Party GUI!)
 # Run live window:  eftu examples/gui_demo.eftu
 # Render snapshot:  eftu examples/gui_demo.eftu --screenshot /tmp/demo.ppm
 
-W = 640
-H = 420
+W = 720
+H = 440
 c = gui.canvas(W, H)
 
 dark_mode = true
-clicks = 7
-speed = 78
+clicks = 12
+speed = 82
 turbo = true
+app_name = "EFTU STUDIO"
+name_foc = true
 
-fn render_frame(c, ev, dark_mode, clicks, speed, turbo) {
+fn render_frame(c, ev, dark_mode, clicks, speed, turbo, app_name, name_foc) {
     th = ui.theme(dark_mode ? "dark" : "light")
     gui.clear(c, th.bg)
 
-    # Main Window Card
-    ui.panel(c, 28, 24, 584, 372, "EFTUSCRIPT V1.0.8 STUDIO", th)
+    # Full-width top app navigation bar (real desktop app look!)
+    ui.navbar(c, W, "EFTUSCRIPT STUDIO", "V1.0.9 NATIVE", th)
 
-    # Subtitle & Badges
-    ui.label(c, 52, 76, "ZERO-DEPENDENCY CROSS-PLATFORM GUI", 2, th)
-    gui.round_rect(c, 52, 104, 150, 26, 13, th.success)
-    gui.text(c, 68, 110, "0% THIRD-PARTY", 0xFFFFFF, 1)
-    gui.round_rect(c, 214, 104, 174, 26, 13, th.accent)
-    gui.text(c, 228, 110, "WIN + LINUX + MAC", 0xFFFFFF, 1)
+    # Left Card: Workspace & Controls
+    ui.panel(c, 20, 64, 332, 356, "CONTROLS", th)
+    ly = ui.vstack(36, 114, 14)
 
-    # Interactive Controls
-    if ui.button(c, ev, 52, 150, 200, 44, "CLICK +1", th) {
-        clicks += 1
-    }
-    if ui.button(c, ev, 268, 150, 140, 44, "RESET", th) {
-        clicks = 0
-    }
-    ui.label(c, 428, 164, "COUNT: {clicks}", 2, th)
+    ui.label(c, ly.x, ui.next_y(ly, 16), "PROJECT NAME:", 2, th)
+    inp = ui.input(c, ev, ly.x, ui.next_y(ly, 38), 300, 38, app_name, name_foc, th)
+    app_name = inp.text
+    name_foc = inp.focused
 
-    # Checkboxes
-    dark_mode = ui.checkbox(c, ev, 52, 216, "DARK THEME", dark_mode, th)
-    turbo = ui.checkbox(c, ev, 300, 216, "TURBO AOT", turbo, th)
+    by = ui.next_y(ly, 42)
+    if ui.button(c, ev, ly.x, by, 174, 42, "RUN +1", th) { clicks += 1 }
+    if ui.button(c, ev, ly.x + 186, by, 114, 42, "RESET", th) { clicks = 0 }
 
-    # Slider
-    ui.label(c, 52, 260, "ENGINE POWER: {speed}%", 2, th)
-    speed = ui.slider(c, ev, 52, 288, 536, speed, 0, 100, th)
+    dark_mode = ui.checkbox(c, ev, ly.x, ui.next_y(ly, 26), "DARK THEME", dark_mode, th)
+    turbo = ui.checkbox(c, ev, ly.x, ui.next_y(ly, 26), "TURBO AOT", turbo, th)
 
-    # Progress Bar
-    ui.label(c, 52, 324, "BUILD HEALTH: {speed}%", 2, th)
-    ui.progress(c, 52, 352, 536, 18, speed, th)
+    ui.label(c, ly.x, ui.next_y(ly, 18), "RUNS: {clicks}", 2, th)
 
-    return {"dark": dark_mode, "clicks": clicks, "speed": speed, "turbo": turbo}
+    # Right Card: Engine Telemetry & Status
+    ui.panel(c, 368, 64, 332, 356, "ENGINE STATUS", th)
+    ry = ui.vstack(384, 114, 14)
+
+    by2 = ui.next_y(ry, 24)
+    ui.badge(c, ry.x, by2, "0% THIRD-PARTY", th.success)
+    ui.badge(c, ry.x + 112, by2, "WIN + LINUX + MAC", th.accent)
+
+    ui.label(c, ry.x, ui.next_y(ry, 18), "POWER: {speed}%", 2, th)
+    speed = ui.slider(c, ev, ry.x, ui.next_y(ry, 26), 300, speed, 0, 100, th)
+
+    ui.label(c, ry.x, ui.next_y(ry, 18), "HEALTH: {speed}%", 2, th)
+    ui.progress(c, ry.x, ui.next_y(ry, 22), 300, 18, speed, th)
+
+    ui.label(c, ry.x, ui.next_y(ry, 18), "MEM: 0 LEAKS", 2, th)
+    ui.label(c, ry.x, ui.next_y(ry, 18), "APP: {app_name}", 2, th)
+
+    return {"dark": dark_mode, "clicks": clicks, "speed": speed, "turbo": turbo, "name": app_name, "foc": name_foc}
 }
 
 args = sys.args()
 if len(args) >= 2 and args[0] == "--screenshot" {
-    ev = {"mx": 150, "my": 170, "down": false, "clicked": false}
-    render_frame(c, ev, dark_mode, clicks, speed, turbo)
+    ev = {"mx": 120, "my": 210, "down": false, "clicked": false, "ch": ""}
+    render_frame(c, ev, dark_mode, clicks, speed, turbo, app_name, name_foc)
     gui.save_ppm(c, args[1])
     gui.free(c)
     print("Saved GUI snapshot to:", args[1])
     sys.exit(0)
 }
 
-w = gui.window("EftuScript v1.0.8 GUI Demo", W, H)
+w = gui.window("EftuScript Studio v1.0.9", W, H)
 if w < 0 {
     print("No display available; saving fallback snapshot to /tmp/eftu_gui_demo.ppm")
-    render_frame(c, {"mx": 150, "my": 170, "down": false, "clicked": false}, dark_mode, clicks, speed, turbo)
+    render_frame(c, {"mx": 120, "my": 210, "down": false, "clicked": false, "ch": ""}, dark_mode, clicks, speed, turbo, app_name, name_foc)
     gui.save_ppm(c, "/tmp/eftu_gui_demo.ppm")
     gui.free(c)
     sys.exit(0)
@@ -71,11 +80,13 @@ if w < 0 {
 while gui.is_open(w) {
     ev = gui.poll(w)
     if not ev.open { break }
-    st = render_frame(c, ev, dark_mode, clicks, speed, turbo)
+    st = render_frame(c, ev, dark_mode, clicks, speed, turbo, app_name, name_foc)
     dark_mode = st.dark
     clicks = st.clicks
     speed = st.speed
     turbo = st.turbo
+    app_name = st.name
+    name_foc = st.foc
     gui.present(w, c)
     time.sleep(16)
 }

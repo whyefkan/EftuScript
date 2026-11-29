@@ -1,0 +1,42 @@
+# EftuScript v1.0.9 App Layout, Navbar, Badge & Interactive Input Test (VM + AOT)
+
+th = ui.theme("dark")
+c = gui.canvas(500, 320)
+gui.clear(c, th.bg)
+
+# 1. Navbar & Badge & Clean Card Panel
+ui.navbar(c, 500, "MY APP", "V1.0.9", th)
+assert(gui.get_pixel(c, 10, 10) == th.panel, "navbar bg")
+assert(gui.get_pixel(c, 10, 46) == th.border, "navbar bottom border")
+
+ui.panel(c, 20, 64, 460, 236, "SETTINGS", th)
+assert(gui.get_pixel(c, 37, 82) == th.accent, "panel accent bar (no traffic lights!)")
+
+ui.badge(c, 40, 112, "READY", th.success)
+assert(gui.get_pixel(c, 55, 118) == th.success, "badge pill color")
+
+# 2. VStack automatic layout
+ly = ui.vstack(40, 145, 10)
+y1 = ui.next_y(ly, 36)
+y2 = ui.next_y(ly, 36)
+assert(y1 == 145 and y2 == 191, "ui.vstack auto spacing")
+
+# 3. Interactive ui.input: click focus, type chars, Backspace, blur
+r0 = ui.input(c, {"mx": 60, "my": 160, "clicked": true, "ch": ""}, 40, y1, 240, 36, "HI", false, th)
+assert(r0.focused == true and r0.text == "HI", "input focus on click")
+
+r1 = ui.input(c, {"mx": 60, "my": 160, "clicked": false, "ch": "!"}, 40, y1, 240, 36, r0.text, r0.focused, th)
+assert(r1.text == "HI!" and r1.focused == true, "input char append")
+
+r2 = ui.input(c, {"mx": 60, "my": 160, "clicked": false, "ch": "BACKSPACE"}, 40, y1, 240, 36, r1.text, r1.focused, th)
+assert(r2.text == "HI", "input backspace")
+
+r3 = ui.input(c, {"mx": 0, "my": 0, "clicked": true, "ch": "X"}, 40, y1, 240, 36, r2.text, r2.focused, th)
+assert(r3.focused == false and r3.text == "HI", "input blur ignores typing")
+
+# 4. Zero memory leaks
+assert(gui.free(c) == true, "canvas free")
+ms = gui.mem_stats()
+assert(ms.canvases == 0 and ms.bytes == 0 and ms.windows == 0, "0 bytes leaked")
+
+print("ALL v1.0.9 app layout + input tests PASSED!")

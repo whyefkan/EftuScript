@@ -655,6 +655,11 @@ fn vm_call_ui(m: str, eargs: list, env, st) {
     if m == "checkbox" { return std_ui_checkbox(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st)) }
     if m == "slider" { return std_ui_slider(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st), vm_eval_expr(eargs[7], env, st), vm_eval_expr(eargs[8], env, st)) }
     if m == "progress" { return std_ui_progress(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st)) }
+    if m == "navbar" { return std_ui_navbar(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st)) }
+    if m == "badge" { return std_ui_badge(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st)) }
+    if m == "input" { return std_ui_input(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st), vm_eval_expr(eargs[7], env, st), vm_eval_expr(eargs[8], env, st)) }
+    if m == "vstack" { return std_ui_vstack(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st)) }
+    if m == "next_y" { return std_ui_next_y(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st)) }
     throw "unknown ui method '." + m + "'"
 }
 
