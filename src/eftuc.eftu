@@ -7,7 +7,7 @@ import "bytecode.eftu"
 import "elf64.eftu"
 import "diag.eftu"
 
-const VERSION = "EftuScript 1.0.9"
+const VERSION = "EftuScript 1.1.0"
 
 fn infer_expr_type(e, env_types) -> str {
     if e == nil { return "nil" }
@@ -373,10 +373,11 @@ if mode == "run" {
 if mode == "doctor" {
     print(cli.color(VERSION + " — System Doctor", "cyan"))
     print("  OS / Arch / CPUs: " + sys.os() + " / " + sys.arch() + " (" + str(os.cpus()) + " cores)")
-    print("  Zero-GCC VM:      " + cli.color("OK (Threaded Turbo Bytecode VM + AST fallback, 42 stdlib modules)", "green"))
+    print("  Zero-GCC VM:      " + cli.color("OK (Threaded Turbo Bytecode VM + AST fallback, 44 stdlib modules)", "green"))
     print("  Memory Engine:    " + cli.color("OK (Real Mark-and-Sweep GC + Thread-Local Safety)", "green"))
     print("  Zero-GCC Bundle:  " + cli.color("OK (Cross-platform Linux/macOS/Windows self-bundler)", "green"))
     print("  Pure x86_64 ELF:  " + cli.color("OK (0% C / 0% GCC / 0% libc + sys_mmap heap + mem/syscall)", "green"))
+    print("  Built-in GUI/UI:  " + cli.color("OK (0% third-party 2D framebuffer + X11/Win32 + Dark/Light widgets)", "green"))
     print("  Built-in Crypto:  " + cli.color("OK (FIPS 180-4 SHA-256 + HMAC-SHA256 + Verified TLS)", "green"))
     print("  Embed C/C++ API:  " + cli.color("OK (Typed C ABI + Lua-style EftuVM + Host Callbacks)", "green"))
     cc = detect_cc()

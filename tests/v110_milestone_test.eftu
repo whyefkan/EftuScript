@@ -1,0 +1,45 @@
+# EftuScript v1.1.0 Milestone Verification Test (Ctrl+A, Input Scroll, Tabs & Zero-Leak)
+
+th = ui.theme("dark")
+c = gui.canvas(420, 260)
+gui.clear(c, th.bg)
+
+# 1. ui.input Ctrl+A select-all + Backspace clear-all
+st = {"text": "HELLO WORLD", "focused": true, "sel_all": false}
+st = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "CTRL_A"}, 20, 20, 140, 36, st.text, st, th)
+assert(st.sel_all == true and st.text == "HELLO WORLD", "Ctrl+A selects all")
+
+st = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "BACKSPACE"}, 20, 20, 140, 36, st.text, st, th)
+assert(st.text == "" and st.sel_all == false, "Backspace clears selected text")
+
+# 2. Ctrl+A + typing replaces entire text
+st = {"text": "OLD_NAME", "focused": true, "sel_all": false}
+st = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "CTRL_A"}, 20, 20, 140, 36, st.text, st, th)
+st = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "N"}, 20, 20, 140, 36, st.text, st, th)
+assert(st.text == "N" and st.sel_all == false, "Typing replaces selection")
+
+# 3. ESC clears selection without deleting text
+st = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "CTRL_A"}, 20, 20, 140, 36, "KEEP", st, th)
+assert(st.sel_all == true, "sel_all before ESC")
+st = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "ESC"}, 20, 20, 140, 36, st.text, st, th)
+assert(st.sel_all == false and st.text == "KEEP", "ESC deselects cleanly")
+
+# 4. Horizontal scroll & zero overflow on long text (50 chars in a narrow 120px box)
+gui.clear(c, th.bg)
+long_s = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_EFTUSCRIPT_V1"
+st2 = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "!"}, 20, 80, 120, 36, long_s, true, th)
+assert(len(st2.text) == 51 and st2.text.ends_with("!"), "long text accepted beyond box width")
+# Pixel just outside right border (x = 144, y = 98) must remain background (ZERO text overflow!)
+assert(gui.get_pixel(c, 144, 98) == th.bg, "no pixel overflow outside textbox")
+
+# 5. ui.tabs switching
+tab = 0
+tab = ui.tabs(c, {"mx": 250, "my": 150, "clicked": true}, 20, 140, 300, ["ONE", "TWO", "THREE"], tab, th)
+assert(tab == 2, "ui.tabs clicked third tab")
+
+# 6. Zero memory leaks
+assert(gui.free(c) == true, "canvas free")
+ms = gui.mem_stats()
+assert(ms.canvases == 0 and ms.bytes == 0 and ms.windows == 0, "0 bytes leaked")
+
+print("ALL v1.1.0 milestone tests PASSED!")

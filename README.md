@@ -1,6 +1,6 @@
-# EftuScript 1.0.9
+# EftuScript 1.1.0
 
-> Hafif, hızlı, güvenli, **%100 kendi diliyle yazılmış (self-hosted)**, **Gerçek Thread-Safe Mark-and-Sweep GC**, **Threaded Turbo Bytecode VM**, **Saf x86_64 ELF64 (%0 C / %0 GCC / %0 libc)**, **Lua-tarzı C/C++ Gömme API'si** ve **42 yerleşik standart kütüphaneli** kararlı sürüm.
+> Hafif, hızlı, güvenli, **%100 kendi diliyle yazılmış (self-hosted)**, **Gerçek Thread-Safe Mark-and-Sweep GC**, **Threaded Turbo Bytecode VM**, **Saf x86_64 ELF64 (%0 C / %0 GCC / %0 libc)**, **Lua-tarzı C/C++ Gömme API'si**, **%0 3. Parti Çapraz Platform GUI/UI Motoru (Linux X11 + Windows Win32)** ve **44 yerleşik standart kütüphaneli** kararlı sürüm.
 
 ## Çalıştırma Modları ve Sistem Gereksinimleri (Şeffaf Özet)
 - **VM (`eftu dosya.eftu`) & Bundle (`--bundle`)**: Harici derleyici (**%0 GCC**) ve 3. parti paket gerektirmez; yalnızca standart işletim sistemi `libc`/`libm` kullanır.

@@ -1,77 +1,89 @@
-# EftuScript v1.0.9 Real Native Desktop App Demo (0% Third-Party GUI!)
+# EftuScript v1.1.0 Real Native Desktop App Demo (0% Third-Party GUI!)
+# Features: ui.navbar, ui.tabs, ui.input (Ctrl+A + horizontal scroll), ui.button, ui.checkbox, ui.slider, ui.progress
 # Run live window:  eftu examples/gui_demo.eftu
 # Render snapshot:  eftu examples/gui_demo.eftu --screenshot /tmp/demo.ppm
 
 W = 720
-H = 440
+H = 460
 c = gui.canvas(W, H)
 
 dark_mode = true
 clicks = 12
-speed = 82
+speed = 86
 turbo = true
-app_name = "EFTU STUDIO"
-name_foc = true
+tab = 0
+inp_state = {"text": "EFTU STUDIO V1.1", "focused": true, "sel_all": false}
 
-fn render_frame(c, ev, dark_mode, clicks, speed, turbo, app_name, name_foc) {
+fn render_frame(c, ev, dark_mode, clicks, speed, turbo, tab, inp_state) {
     th = ui.theme(dark_mode ? "dark" : "light")
     gui.clear(c, th.bg)
 
-    # Full-width top app navigation bar (real desktop app look!)
-    ui.navbar(c, W, "EFTUSCRIPT STUDIO", "V1.0.9 NATIVE", th)
+    # Full-width top app navigation bar
+    ui.navbar(c, W, "EFTUSCRIPT STUDIO", "V1.1.0 STABLE", th)
 
-    # Left Card: Workspace & Controls
-    ui.panel(c, 20, 64, 332, 356, "CONTROLS", th)
-    ly = ui.vstack(36, 114, 14)
+    # Multi-page tab switcher
+    tab = ui.tabs(c, ev, 20, 58, W - 40, ["DASHBOARD", "SYSTEM & MEMORY"], tab, th)
 
-    ui.label(c, ly.x, ui.next_y(ly, 16), "PROJECT NAME:", 2, th)
-    inp = ui.input(c, ev, ly.x, ui.next_y(ly, 38), 300, 38, app_name, name_foc, th)
-    app_name = inp.text
-    name_foc = inp.focused
+    if tab == 0 {
+        # Left Card: Workspace & Controls
+        ui.panel(c, 20, 104, 332, 336, "CONTROLS", th)
+        ly = ui.vstack(36, 152, 12)
 
-    by = ui.next_y(ly, 42)
-    if ui.button(c, ev, ly.x, by, 174, 42, "RUN +1", th) { clicks += 1 }
-    if ui.button(c, ev, ly.x + 186, by, 114, 42, "RESET", th) { clicks = 0 }
+        ui.label(c, ly.x, ui.next_y(ly, 16), "PROJECT (CTRL+A OK):", 2, th)
+        inp_state = ui.input(c, ev, ly.x, ui.next_y(ly, 38), 300, 38, inp_state.text, inp_state, th)
 
-    dark_mode = ui.checkbox(c, ev, ly.x, ui.next_y(ly, 26), "DARK THEME", dark_mode, th)
-    turbo = ui.checkbox(c, ev, ly.x, ui.next_y(ly, 26), "TURBO AOT", turbo, th)
+        by = ui.next_y(ly, 42)
+        if ui.button(c, ev, ly.x, by, 174, 42, "RUN +1", th) { clicks += 1 }
+        if ui.button(c, ev, ly.x + 186, by, 114, 42, "RESET", th) { clicks = 0 }
 
-    ui.label(c, ly.x, ui.next_y(ly, 18), "RUNS: {clicks}", 2, th)
+        dark_mode = ui.checkbox(c, ev, ly.x, ui.next_y(ly, 24), "DARK THEME", dark_mode, th)
+        turbo = ui.checkbox(c, ev, ly.x, ui.next_y(ly, 24), "TURBO AOT", turbo, th)
+        ui.label(c, ly.x, ui.next_y(ly, 18), "RUNS: {clicks}", 2, th)
 
-    # Right Card: Engine Telemetry & Status
-    ui.panel(c, 368, 64, 332, 356, "ENGINE STATUS", th)
-    ry = ui.vstack(384, 114, 14)
+        # Right Card: Engine Telemetry & Status
+        ui.panel(c, 368, 104, 332, 336, "ENGINE STATUS", th)
+        ry = ui.vstack(384, 152, 12)
 
-    by2 = ui.next_y(ry, 24)
-    ui.badge(c, ry.x, by2, "0% THIRD-PARTY", th.success)
-    ui.badge(c, ry.x + 112, by2, "WIN + LINUX + MAC", th.accent)
+        by2 = ui.next_y(ry, 24)
+        ui.badge(c, ry.x, by2, "0% THIRD-PARTY", th.success)
+        ui.badge(c, ry.x + 112, by2, "WIN + LINUX + MAC", th.accent)
 
-    ui.label(c, ry.x, ui.next_y(ry, 18), "POWER: {speed}%", 2, th)
-    speed = ui.slider(c, ev, ry.x, ui.next_y(ry, 26), 300, speed, 0, 100, th)
+        ui.label(c, ry.x, ui.next_y(ry, 18), "POWER: {speed}%", 2, th)
+        speed = ui.slider(c, ev, ry.x, ui.next_y(ry, 26), 300, speed, 0, 100, th)
 
-    ui.label(c, ry.x, ui.next_y(ry, 18), "HEALTH: {speed}%", 2, th)
-    ui.progress(c, ry.x, ui.next_y(ry, 22), 300, 18, speed, th)
+        ui.label(c, ry.x, ui.next_y(ry, 18), "HEALTH: {speed}%", 2, th)
+        ui.progress(c, ry.x, ui.next_y(ry, 20), 300, 18, speed, th)
 
-    ui.label(c, ry.x, ui.next_y(ry, 18), "MEM: 0 LEAKS", 2, th)
-    ui.label(c, ry.x, ui.next_y(ry, 18), "APP: {app_name}", 2, th)
+        ui.label(c, ry.x, ui.next_y(ry, 18), "MEM: 0 LEAKS", 2, th)
+        ui.label(c, ry.x, ui.next_y(ry, 18), "APP: {inp_state.text.slice(0, 16)}", 2, th)
+    } else {
+        ui.panel(c, 20, 104, W - 40, 336, "SYSTEM & MEMORY TELEMETRY", th)
+        sy = ui.vstack(38, 156, 18)
+        ms = gui.mem_stats()
+        ui.label(c, sy.x, ui.next_y(sy, 18), "OS: {sys.os().upper()} / {sys.arch().upper()}", 2, th)
+        ui.label(c, sy.x, ui.next_y(sy, 18), "CPU CORES: {os.cpus()}", 2, th)
+        ui.label(c, sy.x, ui.next_y(sy, 18), "ACTIVE CANVASES: {ms.canvases}", 2, th)
+        ui.label(c, sy.x, ui.next_y(sy, 18), "GUI RAM: {fmt.bytes(ms.bytes)}", 2, th)
+        ui.label(c, sy.x, ui.next_y(sy, 18), "STDLIB MODULES: 44 BUILT-IN", 2, th)
+    }
 
-    return {"dark": dark_mode, "clicks": clicks, "speed": speed, "turbo": turbo, "name": app_name, "foc": name_foc}
+    return {"dark": dark_mode, "clicks": clicks, "speed": speed, "turbo": turbo, "tab": tab, "inp": inp_state}
 }
 
 args = sys.args()
 if len(args) >= 2 and args[0] == "--screenshot" {
-    ev = {"mx": 120, "my": 210, "down": false, "clicked": false, "ch": ""}
-    render_frame(c, ev, dark_mode, clicks, speed, turbo, app_name, name_foc)
+    ev = {"mx": 120, "my": 230, "down": false, "clicked": false, "ch": ""}
+    render_frame(c, ev, dark_mode, clicks, speed, turbo, tab, inp_state)
     gui.save_ppm(c, args[1])
     gui.free(c)
     print("Saved GUI snapshot to:", args[1])
     sys.exit(0)
 }
 
-w = gui.window("EftuScript Studio v1.0.9", W, H)
+w = gui.window("EftuScript Studio v1.1.0", W, H)
 if w < 0 {
     print("No display available; saving fallback snapshot to /tmp/eftu_gui_demo.ppm")
-    render_frame(c, {"mx": 120, "my": 210, "down": false, "clicked": false, "ch": ""}, dark_mode, clicks, speed, turbo, app_name, name_foc)
+    render_frame(c, {"mx": 120, "my": 230, "down": false, "clicked": false, "ch": ""}, dark_mode, clicks, speed, turbo, tab, inp_state)
     gui.save_ppm(c, "/tmp/eftu_gui_demo.ppm")
     gui.free(c)
     sys.exit(0)
@@ -80,13 +92,13 @@ if w < 0 {
 while gui.is_open(w) {
     ev = gui.poll(w)
     if not ev.open { break }
-    st = render_frame(c, ev, dark_mode, clicks, speed, turbo, app_name, name_foc)
+    st = render_frame(c, ev, dark_mode, clicks, speed, turbo, tab, inp_state)
     dark_mode = st.dark
     clicks = st.clicks
     speed = st.speed
     turbo = st.turbo
-    app_name = st.name
-    name_foc = st.foc
+    tab = st.tab
+    inp_state = st.inp
     gui.present(w, c)
     time.sleep(16)
 }
