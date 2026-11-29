@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EftuScript Closed-Source Release Packager (ZERO selfhost/ source files included!)
+# EftuScript Closed-Source Release Packager (ZERO src/ compiler source files included!)
 # Platform-honest: packages ONLY the native binary & verified installer for the host OS/arch.
 set -euo pipefail
 
@@ -43,5 +43,5 @@ echo "✓ EftuScript uninstalled."
 EOF
 chmod +x "$OUT/uninstall.sh"
 
-echo "✓ Closed-source release ready: $OUT ($OS_NAME/$ARCH_NAME, 0% selfhost source files!)"
+echo "✓ Closed-source release ready: $OUT ($OS_NAME/$ARCH_NAME, 0% compiler source files!)"
 ls -lh "$OUT"

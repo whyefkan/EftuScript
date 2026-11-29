@@ -60,7 +60,7 @@ eftu doctor
 
 ## Proje Yapısı
 
-- `selfhost/` — %100 EftuScript ile yazılmış Lexer, Parser, VM, ELF64 Backend, Diagnostics, Pure Stdlib ve Derleyici
+- `src/` — %100 EftuScript ile yazılmış Lexer, Parser, VM, Bytecode VM, ELF64 Backend, Diagnostics, Pure Stdlib ve Derleyici
 - `bin/` — Bağımsız `eftu` derleyici ve çalışma zamanı (~615 KB; strip edilmiş dağıtım ~595 KB)
 - `assets/` — Minimalist vektörel EftuScript logosu (`eftuscript.svg`)
 - `editors/vscode-eftuscript/` — VS Code `.eftu` renklendirme eklentisi
