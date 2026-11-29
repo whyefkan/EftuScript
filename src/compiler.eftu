@@ -751,6 +751,13 @@ fn emit_call(e, ctx) -> str {
                     return "ef_gui_text(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + sc + ")"
                 }
                 if m == "save_ppm" { return "ef_gui_save_ppm(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "rect_alpha" { return "ef_gui_rect_alpha(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ", " + emit_expr(e.args[6], ctx) + ")" }
+                if m == "mem_stats" { return "ef_gui_mem_stats()" }
+                if m == "window" { return "ef_gui_window(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")" }
+                if m == "present" { return "ef_gui_present(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "poll" { return "ef_gui_poll(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "is_open" { return "ef_gui_is_open(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "close" { return "ef_gui_close(" + emit_expr(e.args[0], ctx) + ")" }
             }
             if mod == "task" {
                 if m == "spawn" { return "ef_task_spawn(ef_fn_" + e.args[0].name + ")" }

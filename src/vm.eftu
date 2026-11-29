@@ -634,6 +634,13 @@ fn vm_call_gui(m: str, eargs: list, env, st) {
         return gui.text(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), sc)
     }
     if m == "save_ppm" { return gui.save_ppm(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st)) }
+    if m == "rect_alpha" { return gui.rect_alpha(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st)) }
+    if m == "mem_stats" { return gui.mem_stats() }
+    if m == "window" { return gui.window(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st)) }
+    if m == "present" { return gui.present(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st)) }
+    if m == "poll" { return gui.poll(vm_eval_expr(eargs[0], env, st)) }
+    if m == "is_open" { return gui.is_open(vm_eval_expr(eargs[0], env, st)) }
+    if m == "close" { return gui.close(vm_eval_expr(eargs[0], env, st)) }
     throw "unknown gui method '." + m + "'"
 }
 

@@ -1,4 +1,4 @@
-# EftuScript 1.0.6 — Söz Dizimi & 43 Modüllü Standart Kütüphane Özeti
+# EftuScript 1.0.7 — Söz Dizimi & 43 Modüllü Standart Kütüphane Özeti
 
 Ruby kadar yazılımcı dostu, Python & Lua kadar kolay, Rust kadar sağlam!
 
