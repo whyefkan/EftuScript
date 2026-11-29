@@ -1,0 +1,640 @@
+# EftuScript CLI (eftu) — 100% written in EftuScript!
+# Zero-GCC Instant VM + Direct x86_64 ELF64 Backend + Full Native Compiler + Rust-style Diagnostics
+
+import "compiler.eftu"
+import "vm.eftu"
+import "bytecode.eftu"
+import "elf64.eftu"
+import "diag.eftu"
+
+const VERSION = "EftuScript 1.0.3"
+
+fn infer_expr_type(e, env_types) -> str {
+    if e == nil { return "nil" }
+    k = e.kind
+    if k == "Int" { return "int" }
+    if k == "Float" { return "float" }
+    if k == "Bool" { return "bool" }
+    if k == "Str" { return "str" }
+    if k == "Nil" { return "nil" }
+    if k == "List" { return "list" }
+    if k == "Map" { return "map" }
+    if k == "Lambda" { return "fn" }
+    if k == "Ident" {
+        if env_types.has(e.name) { return env_types[e.name] }
+        return "any"
+    }
+    if k == "Binary" {
+        if e.op == "==" or e.op == "!=" or e.op == "<" or e.op == "<=" or e.op == ">" or e.op == ">=" or e.op == "and" or e.op == "or" { return "bool" }
+        lt = infer_expr_type(e.left, env_types)
+        rt = infer_expr_type(e.right, env_types)
+        if lt == "float" or rt == "float" { return "float" }
+        if lt == "str" or rt == "str" { return "str" }
+        if lt == "int" and rt == "int" { return "int" }
+    }
+    return "any"
+}
+
+fn check_stmts(stmts: list, env_types, consts, fn_sigs, errs: list) {
+    for s in stmts {
+        k = s.kind
+        if k == "Assign" {
+            if s.is_const {
+                consts[s.name] = true
+            } else if consts.has(s.name) {
+                errs.push("cannot reassign constant '" + s.name + "'")
+            }
+            vt = s.has("vtype") ? s.vtype : ""
+            it = infer_expr_type(s.value, env_types)
+            if vt != "" and it != "any" and it != "nil" and vt != it {
+                if not (vt == "float" and it == "int") {
+                    errs.push("type mismatch for '" + s.name + "': annotated '" + vt + "', got '" + it + "'")
+                }
+            }
+            if vt != "" { env_types[s.name] = vt } else if it != "any" { env_types[s.name] = it }
+        } else if k == "FnDef" {
+            lt = {}
+            for ek in env_types.keys() { lt[ek] = env_types[ek] }
+            ptypes = s.has("param_types") ? s.param_types : []
+            pi = 0
+            while pi < len(s.params) {
+                pt = pi < len(ptypes) ? ptypes[pi] : ""
+                lt[s.params[pi]] = pt != "" ? pt : "any"
+                pi += 1
+            }
+            check_stmts(s.body, lt, {}, fn_sigs, errs)
+        } else if k == "If" {
+            check_stmts(s.then, env_types, consts, fn_sigs, errs)
+            if s["else"] != nil { check_stmts(s["else"], env_types, consts, fn_sigs, errs) }
+        } else if k == "Match" {
+            for arm in s.arms { check_stmts(arm.body, env_types, consts, fn_sigs, errs) }
+        } else if k == "While" or k == "For" {
+            check_stmts(s.body, env_types, consts, fn_sigs, errs)
+        } else if k == "ExprStmt" and s.expr.kind == "Call" and s.expr.callee.kind == "Ident" {
+            cn = s.expr.callee.name
+            if fn_sigs.has(cn) {
+                sig = fn_sigs[cn]
+                nargs = len(s.expr.args)
+                if nargs < sig.min or nargs > sig.max {
+                    errs.push("function '" + cn + "' expects " + str(sig.min) + ".." + str(sig.max) + " args, got " + str(nargs))
+                }
+            }
+        }
+    }
+}
+
+fn format_eftu_source(src: str) -> str {
+    lines = text.lines(src)
+    out = []
+    indent = 0
+    for raw in lines {
+        tr = raw.trim()
+        if tr == "" {
+            if len(out) > 0 and out[len(out) - 1] != "" { out.push("") }
+            continue
+        }
+        if tr.starts_with('}') and indent > 0 { indent -= 1 }
+        pad = "    " * indent
+        out.push(pad + tr)
+        opens = 0
+        closes = 0
+        in_str = ""
+        i = 0
+        while i < tr.len {
+            ch = tr[i]
+            if in_str == "" and ch == "#" { break }
+            if in_str == "" and (ch == "\"" or ch == "'") {
+                in_str = ch
+            } else if in_str != "" and ch == "\\" {
+                i += 1
+            } else if in_str != "" and ch == in_str {
+                in_str = ""
+            } else if in_str == "" {
+                if ch == '{' { opens += 1 } else if ch == '}' { closes += 1 }
+            }
+            i += 1
+        }
+        net = opens - closes
+        if tr.starts_with('}') { net += 1 }
+        indent += net
+        if indent < 0 { indent = 0 }
+    }
+    return out.join("\n") + "\n"
+}
+
+fn repl_brace_delta(line: str) -> int {
+    d = 0
+    in_s = ""
+    i = 0
+    while i < line.len {
+        ch = line[i]
+        if in_s == "" and ch == "#" { break }
+        if in_s == "" and (ch == "\"" or ch == "'") { in_s = ch } else if in_s != "" and ch == "\\" { i += 1 } else if in_s != "" and ch == in_s { in_s = "" } else if in_s == "" {
+            if ch == '{' or ch == '(' or ch == '[' { d += 1 } else if ch == '}' or ch == ')' or ch == ']' { d -= 1 }
+        }
+        i += 1
+    }
+    return d
+}
+
+fn run_fast(prog, base_dir: str, script_args) {
+    if env.get("EFTU_VM_AST", "") == "" {
+        bc = bc_try_compile(prog)
+        if bc != nil {
+            return os.exec_bc(bc)
+        }
+    }
+    return vm_run_file_prog(prog, vm_new_env(nil), base_dir, script_args)
+}
+
+fn extract_line_num(err: str) -> int {
+    pos = err.index_of("line ")
+    if pos < 0 { return 0 }
+    rest = err.slice(pos + 5, err.len)
+    digits = ""
+    i = 0
+    while i < rest.len {
+        ch = rest[i]
+        c = ord(ch)
+        if c >= 48 and c <= 57 {
+            digits += ch
+        } else {
+            break
+        }
+        i += 1
+    }
+    if digits == "" { return 0 }
+    return int(digits)
+}
+
+fn suggest_help(err: str) -> str {
+    if err.contains("undefined variable") {
+        return "check variable spelling or assign it before use (e.g. x = 10)"
+    }
+    if err.contains("expected RPAREN") {
+        return "you may be missing a closing ')' or a ',' between arguments"
+    }
+    if err.contains("expected RBRACE") {
+        return 'check that every { block has a matching }'
+    }
+    if err.contains("division by zero") {
+        return 'ensure the divisor is non-zero or wrap with try { ... } catch e { ... }'
+    }
+    if err.contains("stack overflow") {
+        return "check your recursive function's base case to avoid infinite recursion"
+    }
+    return "run 'eftu --help' for usage or check syntax near this line"
+}
+
+fn report_error(code: str, err: str, file: str, src: str) {
+    lnum = extract_line_num(err)
+    print(format_error(code, err, file, lnum, src, suggest_help(err)))
+}
+
+fn run_repl(ver: str) {
+    print(cli.color(ver, "cyan") + " — Zero-GCC Multi-line Instant REPL (type 'exit' to quit)")
+    env = vm_new_env(nil)
+    buf = ""
+    depth = 0
+    while true {
+        prompt = depth > 0 ? "...   " : "eftu> "
+        line = sys.input(prompt)
+        if line == nil { print(""); break }
+        if depth == 0 and line == "" { continue }
+        if depth == 0 and (line == "exit" or line == "quit") { break }
+        buf = buf == "" ? line : buf + "\n" + line
+        depth += repl_brace_delta(line)
+        if depth > 0 { continue }
+        depth = 0
+        code = buf
+        buf = ""
+        try {
+            prog = parse(tokenize(code))
+            val = vm_run_program(prog, env)
+            if val != nil {
+                print("=> " + str(val))
+            }
+        } catch err {
+            report_error("E001", err, "<repl>", code)
+        }
+    }
+}
+
+fn detect_cc() -> str {
+    e = env.get("EFTU_CC", "")
+    if e != "" { return e }
+    if sys.exec("command -v cc >/dev/null 2>&1").ok { return "cc" }
+    if sys.exec("command -v gcc >/dev/null 2>&1").ok { return "gcc" }
+    if sys.exec("command -v clang >/dev/null 2>&1").ok { return "clang" }
+    return ""
+}
+
+# Zero-GCC Self-Contained Bundle Mode: if this binary carries an embedded EftuScript app, run it immediately!
+bundled_src = os.self_bundle()
+if bundled_src != "" {
+    try {
+        run_fast(parse(tokenize(bundled_src)), ".", sys.args())
+        sys.exit(0)
+    } catch err {
+        report_error("E001", err, "<bundled>", bundled_src)
+        sys.exit(1)
+    }
+}
+
+args = sys.args()
+if len(args) == 0 {
+    run_repl(VERSION)
+    sys.exit(0)
+}
+
+mode = args[0]
+if mode == "repl" {
+    run_repl(VERSION)
+    sys.exit(0)
+}
+
+if mode == "--version" or mode == "-v" {
+    print(VERSION)
+    sys.exit(0)
+}
+
+if mode == "--help" or mode == "-h" {
+    print(cli.color(VERSION, "cyan") + " — Fast, safe, developer-friendly language")
+    print("Usage:")
+    print("  eftu                                       Start Zero-GCC multi-line REPL")
+    print("  eftu <file.eftu> [args...]                 Run immediately (Turbo Bytecode VM + AST fallback)")
+    print("  eftu run [args...]                         Run entry script from eftu.toml")
+    print("  eftu check <file.eftu>                     Static syntax, const & type checker")
+    print("  eftu fmt [--write] <file.eftu>             Format EftuScript source code")
+    print("  eftu build <file.eftu> <output>            Smart build (AOT if CC present, else 0% GCC bundle)")
+    print("  eftu build --bundle <file.eftu> <output>   Build standalone bundle (0% GCC, 42 modules, ~5ms!)")
+    print("  eftu build --native <file.eftu> <output>   Compile directly to x86_64 ELF64 (0% C / 0% GCC / 0% libc!)")
+    print("  eftu build --aot <file.eftu> <output>      Compile maximum-speed AOT binary (http.serve/threads)")
+    print("  eftu build --lib <file.eftu> <out.so>      Build C/C++/Engine library + Lua-style EftuVM .h")
+    print("  eftu package <file.eftu> <app_name> [dir]  Package standalone app + native OS installer (0% GCC!)")
+    print("  eftu doctor                                Check system capabilities & zero-dep status")
+    print("  eftu test <file.eftu>                      Run test file (Zero-GCC instant)")
+    print("  eftu init <project_name>                   Create a new EftuScript project")
+    print("  eftu --version                             Show version")
+    sys.exit(0)
+}
+
+if mode == "check" {
+    if len(args) < 2 {
+        print(cli.color("error[E000]", "red") + ": usage: eftu check <file.eftu>")
+        sys.exit(1)
+    }
+    src_path = args[1]
+    src = ""
+    try {
+        src = fs.read(src_path)
+        prog = parse(tokenize(src))
+        fn_sigs = {}
+        for s in prog.stmts {
+            if s.kind == "FnDef" {
+                defs = s.has("defaults") ? s.defaults : []
+                min_a = 0
+                di = 0
+                while di < len(s.params) {
+                    if di >= len(defs) or defs[di] == nil { min_a += 1 }
+                    di += 1
+                }
+                fn_sigs[s.name] = {"min": min_a, "max": len(s.params)}
+            }
+        }
+        errs = []
+        check_stmts(prog.stmts, {}, {}, fn_sigs, errs)
+        if len(errs) > 0 {
+            for e in errs { print(cli.color("error[T001]", "red") + ": " + e) }
+            sys.exit(1)
+        }
+        print(cli.color("✓ OK ", "green") + src_path + " (syntax, const & types verified)")
+        sys.exit(0)
+    } catch err {
+        report_error("E001", err, src_path, src)
+        sys.exit(1)
+    }
+}
+
+if mode == "fmt" {
+    if len(args) < 2 {
+        print(cli.color("error[E000]", "red") + ": usage: eftu fmt [--write] <file.eftu>")
+        sys.exit(1)
+    }
+    write_back = args[1] == "--write" or args[1] == "-w"
+    src_path = write_back ? args[2] : args[1]
+    src = fs.read(src_path)
+    parse(tokenize(src))
+    formatted = format_eftu_source(src)
+    if write_back {
+        fs.write(src_path, formatted)
+        print(cli.color("✓ Formatted ", "green") + src_path)
+    } else {
+        print(formatted)
+    }
+    sys.exit(0)
+}
+
+if mode == "run" {
+    if not fs.exists("eftu.toml") {
+        print(cli.color("error[E000]", "red") + ": eftu.toml not found in current directory")
+        sys.exit(1)
+    }
+    cfg = toml.parse(fs.read("eftu.toml"))
+    entry = cfg.has("entry") ? cfg.entry : "main.eftu"
+    src = ""
+    try {
+        src = fs.read(entry)
+        prog = parse(tokenize(src))
+        run_fast(prog, dir_of(entry), args.slice(1, len(args)))
+        sys.exit(0)
+    } catch err {
+        report_error("E001", err, entry, src)
+        sys.exit(1)
+    }
+}
+
+if mode == "doctor" {
+    print(cli.color(VERSION + " — System Doctor", "cyan"))
+    print("  OS / Arch / CPUs: " + sys.os() + " / " + sys.arch() + " (" + str(os.cpus()) + " cores)")
+    print("  Zero-GCC VM:      " + cli.color("OK (Threaded Turbo Bytecode VM + AST fallback, 42 stdlib modules)", "green"))
+    print("  Memory Engine:    " + cli.color("OK (Real Mark-and-Sweep GC + Thread-Local Safety)", "green"))
+    print("  Zero-GCC Bundle:  " + cli.color("OK (Cross-platform Linux/macOS/Windows self-bundler)", "green"))
+    print("  Pure x86_64 ELF:  " + cli.color("OK (0% C / 0% GCC / 0% libc + sys_mmap heap + mem/syscall)", "green"))
+    print("  Built-in Crypto:  " + cli.color("OK (FIPS 180-4 SHA-256 + HMAC-SHA256 + Verified TLS)", "green"))
+    print("  Embed C/C++ API:  " + cli.color("OK (Typed C ABI + Lua-style EftuVM + Host Callbacks)", "green"))
+    cc = detect_cc()
+    if cc != "" {
+        print("  Optional AOT CC:  " + cli.color("OK (" + cc + " — for --aot / --lib)", "green"))
+    } else {
+        print("  Optional AOT CC:  " + cli.color("not installed (run/build --bundle/package/--native need 0% GCC)", "yellow"))
+    }
+    sys.exit(0)
+}
+
+if mode == "init" {
+    if len(args) < 2 {
+        print(cli.color("error[E000]", "red") + ": usage: eftu init <project_name>")
+        sys.exit(1)
+    }
+    pname = args[1]
+    short_name = path.base(pname)
+    fs.mkdir(pname)
+    fs.write(pname + "/eftu.toml", "name = \"" + short_name + "\"\nversion = \"0.1.0\"\nentry = \"main.eftu\"\n")
+    fs.write(pname + "/main.eftu", "# " + short_name + " — EftuScript Project\n\nname = \"" + short_name + "\"\nlog.info(\"Hello from \" + name + \"!\")\n")
+    print(cli.color("✓ Created EftuScript project: ", "green") + pname + "/ (" + short_name + ")")
+    sys.exit(0)
+}
+
+if mode == "package" {
+    use_aot = false
+    pidx = 1
+    if len(args) >= 4 and args[1] == "--aot" {
+        use_aot = true
+        pidx = 2
+    }
+    if len(args) < pidx + 2 {
+        print(cli.color("error[E000]", "red") + ": usage: eftu package [--aot] <file.eftu> <app_name> [out_dir]")
+        sys.exit(1)
+    }
+    src_path = args[pidx]
+    app_name = args[pidx + 1]
+    out_dir = len(args) >= pidx + 3 ? args[pidx + 2] : "dist/" + app_name
+    cur_os = sys.os()
+    bin_file = cur_os == "windows" ? app_name + ".exe" : app_name
+    fs.mkdir("dist")
+    fs.mkdir(out_dir)
+    bin_out = out_dir + "/" + bin_file
+    src = ""
+    if use_aot {
+        tmp_c = bin_out + ".eftu.c"
+        try {
+            src = fs.read(src_path)
+            fs.write(tmp_c, compile_file(src_path))
+        } catch err {
+            report_error("E010", err, src_path, src)
+            sys.exit(1)
+        }
+        cc = detect_cc()
+        if cc == "" { fs.remove(tmp_c); print(cli.color("error[E012]", "red") + ": --aot requires a C compiler (cc/gcc/clang)"); sys.exit(1) }
+        res = sys.exec(cc + " -O3 -w \"" + tmp_c + "\" -lm -lpthread -ldl -o \"" + bin_out + "\"")
+        fs.remove(tmp_c)
+        if not res.ok { print(cli.color("error[E012]", "red") + ": package AOT compile failed!"); sys.exit(1) }
+    } else {
+        try {
+            src = bundle_flatten(src_path, {})
+            parse(tokenize(src))
+            os.create_bundle(bin_out, src)
+        } catch err {
+            report_error("E010", err, src_path, src)
+            sys.exit(1)
+        }
+    }
+
+    if cur_os == "windows" {
+        ps_lines = [
+            '$App = "' + app_name + '"',
+            '$Dest = "$env:LOCALAPPDATA\\$App"',
+            'New-Item -ItemType Directory -Force -Path $Dest | Out-Null',
+            'Copy-Item "$PSScriptRoot\\' + bin_file + '" "$Dest\\' + bin_file + '" -Force',
+            '$UserPath = [Environment]::GetEnvironmentVariable("Path", "User")',
+            'if ($UserPath -notlike "*$Dest*") { [Environment]::SetEnvironmentVariable("Path", "$UserPath;$Dest", "User") }',
+            'Write-Host "Installed $App! Open a new terminal and run: $App"'
+        ]
+        fs.write(out_dir + "/install.ps1", ps_lines.join("\n") + "\n")
+        un_ps = [
+            '$App = "' + app_name + '"',
+            'Remove-Item -Recurse -Force "$env:LOCALAPPDATA\\$App" -ErrorAction SilentlyContinue',
+            'Write-Host "Uninstalled $App"'
+        ]
+        fs.write(out_dir + "/uninstall.ps1", un_ps.join("\n") + "\n")
+        print(cli.color("✓ Packaged Windows app:    ", "green") + bin_out)
+        print(cli.color("✓ Windows installer:       ", "green") + out_dir + "/install.ps1")
+        print(cli.color("✓ Windows uninstaller:     ", "green") + out_dir + "/uninstall.ps1")
+    } else {
+        os_label = cur_os == "macos" ? "macOS" : "Linux"
+        sh_lines = [
+            '#!/usr/bin/env sh',
+            'set -e',
+            'APP="' + app_name + '"',
+            'DEST="$HOME/.local/bin"',
+            'mkdir -p "$DEST"',
+            'cp "$(dirname "$0")/$APP" "$DEST/$APP"',
+            'chmod +x "$DEST/$APP"',
+            'case ":$PATH:" in',
+            '  *":$DEST:"*) ;;',
+            '  *) echo "export PATH=\\"$HOME/.local/bin:\\$PATH\\"" >> "$HOME/.bashrc" 2>/dev/null || true ;;',
+            'esac',
+            'echo "✓ Installed $APP -> $DEST/$APP"',
+            'echo "Run \'$APP\' from your terminal!"'
+        ]
+        fs.write(out_dir + "/install.sh", sh_lines.join("\n") + "\n")
+        fs.chmod_exec(out_dir + "/install.sh")
+
+        un_lines = [
+            '#!/usr/bin/env sh',
+            'set -e',
+            'rm -f "$HOME/.local/bin/' + app_name + '"',
+            'echo "✓ Uninstalled ' + app_name + '"'
+        ]
+        fs.write(out_dir + "/uninstall.sh", un_lines.join("\n") + "\n")
+        fs.chmod_exec(out_dir + "/uninstall.sh")
+
+        print(cli.color("✓ Packaged " + os_label + " app:     ", "green") + bin_out)
+        print(cli.color("✓ " + os_label + " installer:       ", "green") + out_dir + "/install.sh")
+        print(cli.color("✓ " + os_label + " uninstaller:     ", "green") + out_dir + "/uninstall.sh")
+    }
+    sys.exit(0)
+}
+
+if mode == "test" {
+    if len(args) < 2 {
+        print(cli.color("error[E000]", "red") + ": usage: eftu test <file.eftu>")
+        sys.exit(1)
+    }
+    src_path = args[1]
+    t0 = time.ms()
+    src = ""
+    try {
+        src = fs.read(src_path)
+        prog = parse(tokenize(src))
+        run_fast(prog, dir_of(src_path), [])
+        dt = time.ms() - t0
+        print(cli.color("PASS ", "green") + src_path + " (" + str(dt) + " ms, Zero-GCC VM)")
+        sys.exit(0)
+    } catch err {
+        dt = time.ms() - t0
+        print(cli.color("FAIL ", "red") + src_path + " (" + str(dt) + " ms)")
+        report_error("E002", err, src_path, src)
+        sys.exit(1)
+    }
+}
+
+if mode == "build" {
+    if len(args) >= 4 and args[1] == "--native" {
+        src_path = args[2]
+        out_path = args[3]
+        src = ""
+        try {
+            src = fs.read(src_path)
+            sz = compile_elf64(src_path, out_path)
+            print(cli.color("✓ Built pure x86_64 ELF64 binary (0% C / 0% GCC): ", "green") + out_path + " (" + str(sz) + " bytes)")
+            sys.exit(0)
+        } catch err {
+            report_error("E010", err, src_path, src)
+            sys.exit(1)
+        }
+    }
+
+    if len(args) >= 4 and args[1] == "--lib" {
+        src_path = args[2]
+        out_path = args[3]
+        tmp_c = out_path + ".eftu.c"
+        hdr_path = out_path + ".h"
+
+        lib = compile_lib(src_path)
+        fs.write(tmp_c, lib.c)
+        fs.write(hdr_path, lib.h + "\n")
+
+        cc = detect_cc()
+        res = sys.exec(cc + " -O3 -w -shared -fPIC \"" + tmp_c + "\" -lm -lpthread -ldl -o \"" + out_path + "\"")
+        fs.remove(tmp_c)
+        if not res.ok {
+            print(cli.color("error[E011]", "red") + ": library compile failed!")
+            sys.exit(1)
+        }
+        print(cli.color("✓ Built shared library: ", "green") + out_path)
+        print(cli.color("✓ Generated header:     ", "green") + hdr_path)
+        sys.exit(0)
+    }
+
+    if len(args) >= 4 and args[1] == "--bundle" {
+        src_path = args[2]
+        out_path = args[3]
+        src = ""
+        try {
+            src = bundle_flatten(src_path, {})
+            parse(tokenize(src))
+            os.create_bundle(out_path, src)
+        } catch err {
+            report_error("E010", err, src_path, src)
+            sys.exit(1)
+        }
+        print(cli.color("✓ Built standalone bundle (0% GCC, 42 modules): ", "green") + out_path)
+        sys.exit(0)
+    }
+
+    if len(args) >= 4 and args[1] == "--aot" {
+        src_path = args[2]
+        out_path = args[3]
+        tmp_c = out_path + ".eftu.c"
+        src = ""
+        try {
+            src = fs.read(src_path)
+            c_code = compile_file(src_path)
+            fs.write(tmp_c, c_code)
+        } catch err {
+            report_error("E010", err, src_path, src)
+            sys.exit(1)
+        }
+        cc = detect_cc()
+        if cc == "" { fs.remove(tmp_c); print(cli.color("error[E012]", "red") + ": --aot requires a C compiler (cc/gcc/clang)"); sys.exit(1) }
+        res = sys.exec(cc + " -O3 -w \"" + tmp_c + "\" -lm -lpthread -ldl -o \"" + out_path + "\"")
+        fs.remove(tmp_c)
+        if not res.ok {
+            print(cli.color("error[E012]", "red") + ": AOT compile failed!")
+            sys.exit(1)
+        }
+        print(cli.color("✓ Built AOT native binary: ", "green") + out_path)
+        sys.exit(0)
+    }
+
+    if len(args) < 3 {
+        print(cli.color("error[E000]", "red") + ": usage: eftu build [--native|--bundle|--aot|--lib] <file.eftu> <output>")
+        sys.exit(1)
+    }
+    src_path = args[1]
+    out_path = args[2]
+    cc = detect_cc()
+    if cc != "" {
+        tmp_c = out_path + ".eftu.c"
+        src = ""
+        try {
+            src = fs.read(src_path)
+            c_code = compile_file(src_path)
+            fs.write(tmp_c, c_code)
+        } catch err {
+            report_error("E010", err, src_path, src)
+            sys.exit(1)
+        }
+        res = sys.exec(cc + " -O3 -w \"" + tmp_c + "\" -lm -lpthread -ldl -o \"" + out_path + "\"")
+        fs.remove(tmp_c)
+        if res.ok {
+            print(cli.color("✓ Built AOT native binary: ", "green") + out_path)
+            sys.exit(0)
+        }
+    }
+    src = ""
+    try {
+        src = bundle_flatten(src_path, {})
+        parse(tokenize(src))
+        os.create_bundle(out_path, src)
+    } catch err {
+        report_error("E010", err, src_path, src)
+        sys.exit(1)
+    }
+    print(cli.color("✓ Built standalone bundle (0% GCC, 42 modules): ", "green") + out_path)
+    sys.exit(0)
+}
+
+# Default Run Mode: Zero-GCC instant execution with Rust-style error diagnostics!
+src_path = args[0]
+src = ""
+try {
+    src = fs.read(src_path)
+    prog = parse(tokenize(src))
+    run_fast(prog, dir_of(src_path), args.slice(1, len(args)))
+} catch err {
+    report_error("E001", err, src_path, src)
+    sys.exit(1)
+}

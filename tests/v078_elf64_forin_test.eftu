@@ -1,0 +1,10 @@
+# EftuScript v0.7.8 — Pure x86_64 ELF64 for-in Arrays & time.sleep Syscall (0% GCC!)
+arr = [5, 15, 25, 35]
+total = 0
+for x in arr {
+    if x == 25 { continue }
+    total += x
+}
+assert(total == 55)
+time.sleep(1)
+print("ELF64_FORIN_078_OK", total)

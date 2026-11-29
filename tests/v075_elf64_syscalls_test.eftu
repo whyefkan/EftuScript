@@ -1,0 +1,20 @@
+# EftuScript v0.7.5 — Pure x86_64 ELF64 Syscalls, Math, Assert & Times Break (0% GCC!)
+assert(math.abs(-42) == 42)
+assert(math.min(15, 7) == 7)
+assert(math.max(15, 7) == 15)
+assert(time.now() > 1700000000)
+
+x = 100
+x /= 4
+assert(x == 25)
+
+sum = 0
+10.times { |i|
+    if i == 6 { break }
+    if i % 2 != 0 { continue }
+    sum += i
+}
+assert(sum == 6)
+
+fs.write("/tmp/eftu_elf64_v075.txt", "PURE_ELF64_WRITE_OK")
+print("ELF64_SYSCALL_OK", sum)

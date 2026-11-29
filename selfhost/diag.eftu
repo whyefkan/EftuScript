@@ -1,0 +1,27 @@
+# EftuScript Rust-Style Diagnostic Formatter (100% written in EftuScript!)
+# Produces clean, colored, developer-friendly errors with source snippet & caret pointer.
+
+fn format_error(code: str, msg: str, file: str, line_num: int, src: str, help: str) -> str {
+    lines = src.split("\n")
+    src_line = ""
+    if line_num >= 1 and line_num <= len(lines) {
+        src_line = lines[line_num - 1]
+    }
+    lstr = str(line_num)
+    out = []
+    out.push(cli.color("error[" + code + "]", "red") + cli.color(": " + msg, "bold"))
+    if line_num >= 1 {
+        out.push(cli.color("  --> ", "cyan") + file + ":" + lstr)
+    } else {
+        out.push(cli.color("  --> ", "cyan") + file)
+    }
+    if src_line != "" {
+        out.push(cli.color("   |", "cyan"))
+        out.push(cli.color(" " + lstr + " | ", "cyan") + src_line)
+        out.push(cli.color("   | ", "cyan") + cli.color("^~~~ here", "red"))
+    }
+    if help != "" {
+        out.push(cli.color("   = help: ", "green") + help)
+    }
+    return out.join("\n")
+}

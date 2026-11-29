@@ -1,0 +1,14 @@
+# EftuScript Native HTTP Sunucu Örneği (Sıfır Dış Bağımlılık!)
+# Derleyip çalıştırmak için: eftu build --aot examples/server.eftu ./server && ./server
+# Tarayıcıdan aç:            http://127.0.0.1:8080/
+
+fn handle(req) {
+    print("İstek geldi: " + req.method + " " + req.path)
+    if req.path == "/api" {
+        return json.encode({"lang": "EftuScript", "status": "ok", "os": sys.os()})
+    }
+    return "Merhaba! Bu sayfa %100 EftuScript Native Sunucusu tarafından sunuluyor! Path: " + req.path
+}
+
+print(cli.color("EftuScript HTTP Sunucusu http://127.0.0.1:8080 üzerinde çalışıyor...", "green"))
+http.serve(8080, handle)

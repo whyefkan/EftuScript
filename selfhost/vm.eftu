@@ -1,0 +1,1015 @@
+# EftuScript Zero-GCC Built-in Virtual Machine (v0.4.0 — Zero-Allocation Loop Engine)
+# Zero map allocations per statement/loop iteration — no OOM, O(1) SDS string append!
+
+fn vm_new_env(parent) {
+    return {"parent": parent, "vars": {}, "consts": {}, "is_fn": false, "captured": false}
+}
+
+fn vm_new_fn_env(parent) {
+    return {"parent": parent, "vars": {}, "consts": {}, "is_fn": true, "captured": false}
+}
+
+fn vm_new_state() {
+    return {"sig": "", "val": nil, "depth": 0, "pool": [], "tasks": [], "base_dir": ".", "imported": {}, "script_args": nil, "impls": {}}
+}
+
+fn vm_get(env, name: str) {
+    c = env
+    while c != nil {
+        v = c.vars[name]
+        if v != nil {
+            return v
+        }
+        if c.vars.has(name) {
+            return nil
+        }
+        c = c.parent
+    }
+    throw "undefined variable '" + name + "'"
+}
+
+fn vm_set(env, name: str, val, is_const: bool) {
+    if is_const {
+        env.vars[name] = val
+        env.consts[name] = true
+        return val
+    }
+    c = env
+    while c != nil {
+        if c.vars.has(name) {
+            if len(c.consts) > 0 and c.consts.has(name) {
+                throw "cannot reassign constant '" + name + "'"
+            }
+            c.vars[name] = val
+            return val
+        }
+        if c.is_fn {
+            break
+        }
+        c = c.parent
+    }
+    env.vars[name] = val
+    return val
+}
+
+fn vm_add_assign_var(env, name: str, rhs) {
+    c = env
+    while c != nil {
+        cur_v = c.vars[name]
+        if cur_v != nil or c.vars.has(name) {
+            if len(c.consts) > 0 and c.consts.has(name) {
+                throw "cannot reassign constant '" + name + "'"
+            }
+            cur_v += rhs
+            c.vars[name] = cur_v
+            return cur_v
+        }
+        c = c.parent
+    }
+    throw "undefined variable '" + name + "'"
+}
+
+fn vm_sub_assign_var(env, name: str, rhs) {
+    c = env
+    while c != nil {
+        cur_v = c.vars[name]
+        if cur_v != nil or c.vars.has(name) {
+            if len(c.consts) > 0 and c.consts.has(name) {
+                throw "cannot reassign constant '" + name + "'"
+            }
+            cur_v = cur_v - rhs
+            c.vars[name] = cur_v
+            return cur_v
+        }
+        c = c.parent
+    }
+    throw "undefined variable '" + name + "'"
+}
+
+fn vm_interp(s: str, env, st) -> str {
+    out = ""
+    i = 0
+    n = s.len
+    while i < n {
+        if s[i] == "\\" and i + 1 < n and (s[i + 1] == '{' or s[i + 1] == '}') {
+            out += s[i + 1]
+            i += 2
+            continue
+        }
+        if s[i] == '{' {
+            depth = 1
+            j = i + 1
+            while j < n and depth > 0 {
+                if s[j] == '{' { depth += 1 } else if s[j] == '}' { depth -= 1 }
+                j += 1
+            }
+            if depth != 0 {
+                out += '{'
+                i += 1
+                continue
+            }
+            expr_src = s.slice(i + 1, j - 1)
+            ep = parse(tokenize(expr_src))
+            if len(ep.stmts) == 0 {
+                out += '{}'
+                i = j
+                continue
+            }
+            out += str(vm_eval_expr(ep.stmts[0].expr, env, st))
+            i = j
+            continue
+        }
+        out += s[i]
+        i += 1
+    }
+    return out
+}
+
+fn vm_run_program(prog, env) {
+    return vm_run_file_prog(prog, env, ".", nil)
+}
+
+fn vm_run_file_prog(prog, env, base_dir: str, script_args) {
+    st = vm_new_state()
+    st.base_dir = base_dir
+    st.script_args = script_args
+    for s in prog.stmts {
+        vm_exec_stmt(s, env, st)
+        if st.sig == "return" {
+            return st.val
+        }
+    }
+    return st.val
+}
+
+fn vm_exec_block(stmts: list, env, st) {
+    for s in stmts {
+        vm_exec_stmt(s, env, st)
+        if st.sig != "" {
+            return
+        }
+    }
+}
+
+fn vm_exec_stmt(s, env, st) {
+    k = s.kind
+    st.sig = ""
+
+    if k == "Import" {
+        imp_path = join_path(st.base_dir, s.path)
+        if not fs.exists(imp_path) and fs.exists(s.path) {
+            imp_path = s.path
+        }
+        if st.imported.has(imp_path) {
+            st.val = nil
+            return
+        }
+        st.imported[imp_path] = true
+        prev_dir = st.base_dir
+        st.base_dir = dir_of(imp_path)
+        imp_src = fs.read(imp_path)
+        imp_prog = parse(tokenize(imp_src))
+        alias = s.has("alias") ? s.alias : ""
+        if alias != "" {
+            menv = vm_new_env(env)
+            for is_stmt in imp_prog.stmts {
+                vm_exec_stmt(is_stmt, menv, st)
+            }
+            env.vars[alias] = menv.vars
+        } else {
+            for is_stmt in imp_prog.stmts {
+                vm_exec_stmt(is_stmt, env, st)
+            }
+        }
+        st.base_dir = prev_dir
+        st.val = nil
+        return
+    }
+
+    if k == "DestructAssign" {
+        val = vm_eval_expr(s.value, env, st)
+        di = 0
+        while di < len(s.names) {
+            vm_set(env, s.names[di], val[di], false)
+            di += 1
+        }
+        st.val = val
+        return
+    }
+
+    if k == "Assign" {
+        # Auto-optimize `s = s + expr` in VM too!
+        if s.op == "=" and s.value.kind == "Binary" and s.value.op == "+" and s.value.left.kind == "Ident" and s.value.left.name == s.name {
+            rhs = vm_eval_expr(s.value.right, env, st)
+            st.val = vm_add_assign_var(env, s.name, rhs)
+            return
+        }
+        val = vm_eval_expr(s.value, env, st)
+        if s.op == "+=" {
+            st.val = vm_add_assign_var(env, s.name, val)
+            return
+        } else if s.op == "-=" {
+            st.val = vm_sub_assign_var(env, s.name, val)
+            return
+        } else if s.op == "*=" {
+            nv = vm_get(env, s.name) * val
+            vm_set(env, s.name, nv, false)
+            st.val = nv
+            return
+        } else if s.op == "/=" {
+            nv = vm_get(env, s.name) / val
+            vm_set(env, s.name, nv, false)
+            st.val = nv
+            return
+        }
+        vm_set(env, s.name, val, s.is_const)
+        st.val = val
+        return
+    }
+
+    if k == "TargetAssign" {
+        val = vm_eval_expr(s.value, env, st)
+        tgt = s.target
+        if tgt.kind == "Index" {
+            left = vm_eval_expr(tgt.left, env, st)
+            idx = vm_eval_expr(tgt.index, env, st)
+            if s.op == "+=" { left[idx] = left[idx] + val } else if s.op == "-=" { left[idx] = left[idx] - val } else if s.op == "*=" { left[idx] = left[idx] * val } else if s.op == "/=" { left[idx] = left[idx] / val } else { left[idx] = val }
+            st.val = left[idx]
+            return
+        }
+        if tgt.kind == "Member" {
+            obj = vm_eval_expr(tgt.object, env, st)
+            if s.op == "+=" {
+                obj[tgt.prop] = obj[tgt.prop] + val
+            } else if s.op == "-=" {
+                obj[tgt.prop] = obj[tgt.prop] - val
+            } else {
+                obj[tgt.prop] = val
+            }
+            st.val = val
+            return
+        }
+        throw "invalid assignment target"
+    }
+
+    if k == "FnDef" {
+        defs = s.has("defaults") ? s.defaults : []
+        fobj = {"_fn": true, "name": s.name, "params": s.params, "defaults": defs, "body": s.body, "closure": env}
+        env.vars[s.name] = fobj
+        st.val = fobj
+        return
+    }
+
+    if k == "Struct" {
+        sobj = {"_struct": true, "name": s.name, "fields": s.fields}
+        env.vars[s.name] = sobj
+        st.val = sobj
+        return
+    }
+
+    if k == "Impl" {
+        if not st.impls.has(s.target) { st.impls[s.target] = {} }
+        for m in s.methods {
+            defs = m.has("defaults") ? m.defaults : []
+            st.impls[s.target][m.name] = {"_fn": true, "name": s.target + "." + m.name, "params": m.params, "defaults": defs, "body": m.body, "closure": env}
+        }
+        st.val = nil
+        return
+    }
+
+    if k == "Match" {
+        st.val = vm_eval_match(s, env, st)
+        return
+    }
+
+    if k == "If" {
+        if vm_eval_expr(s.cond, env, st) {
+            vm_exec_block(s.then, env, st)
+            return
+        }
+        if s["else"] != nil {
+            vm_exec_block(s["else"], env, st)
+            return
+        }
+        st.val = nil
+        return
+    }
+
+    if k == "While" {
+        while vm_eval_expr(s.cond, env, st) {
+            vm_exec_block(s.body, env, st)
+            if st.sig == "break" {
+                st.sig = ""
+                break
+            }
+            if st.sig == "continue" {
+                st.sig = ""
+                continue
+            }
+            if st.sig == "return" { return }
+        }
+        st.val = nil
+        return
+    }
+
+    if k == "For" {
+        if s.iterable.kind == "Range" {
+            rstart = vm_eval_expr(s.iterable.start, env, st)
+            rend = vm_eval_expr(s.iterable.end, env, st)
+            if s.iterable.excl { rend -= 1 }
+            ri = rstart
+            while ri <= rend {
+                env.vars[s.iter] = ri
+                vm_exec_block(s.body, env, st)
+                if st.sig == "break" {
+                    st.sig = ""
+                    break
+                }
+                if st.sig == "continue" {
+                    st.sig = ""
+                }
+                if st.sig == "return" { return }
+                ri += 1
+            }
+            st.val = nil
+            return
+        }
+        items = vm_eval_expr(s.iterable, env, st)
+        it2 = s.has("iter2") ? s.iter2 : ""
+        if it2 != "" {
+            if len(items) == 0 { st.val = nil; return }
+            mks = items.keys()
+            if len(mks) > 0 {
+                for mk in mks {
+                    env.vars[s.iter] = mk
+                    env.vars[it2] = items[mk]
+                    vm_exec_block(s.body, env, st)
+                    if st.sig == "break" { st.sig = ""; break }
+                    if st.sig == "continue" { st.sig = "" }
+                    if st.sig == "return" { return }
+                }
+            } else {
+                fi = 0
+                for item in items {
+                    env.vars[s.iter] = fi
+                    env.vars[it2] = item
+                    vm_exec_block(s.body, env, st)
+                    if st.sig == "break" { st.sig = ""; break }
+                    if st.sig == "continue" { st.sig = "" }
+                    if st.sig == "return" { return }
+                    fi += 1
+                }
+            }
+            st.val = nil
+            return
+        }
+        for item in items {
+            env.vars[s.iter] = item
+            vm_exec_block(s.body, env, st)
+            if st.sig == "break" {
+                st.sig = ""
+                break
+            }
+            if st.sig == "continue" {
+                st.sig = ""
+            }
+            if st.sig == "return" { return }
+        }
+        st.val = nil
+        return
+    }
+
+    if k == "Break" { st.sig = "break"; return }
+    if k == "Continue" { st.sig = "continue"; return }
+
+    if k == "Return" {
+        v = nil
+        if s.value != nil { v = vm_eval_expr(s.value, env, st) }
+        st.val = v
+        st.sig = "return"
+        return
+    }
+
+    if k == "Throw" {
+        throw str(vm_eval_expr(s.value, env, st))
+    }
+
+    if k == "TryCatch" {
+        try {
+            vm_exec_block(s["try"], env, st)
+        } catch err {
+            st.sig = ""
+            if s["var"] != "" {
+                env.vars[s["var"]] = err
+            }
+            vm_exec_block(s["catch"], env, st)
+        }
+        return
+    }
+
+    if k == "ExprStmt" {
+        st.val = vm_eval_expr(s.expr, env, st)
+        return
+    }
+
+    throw "unknown statement '" + k + "'"
+}
+
+fn vm_eval_expr(e, env, st) {
+    k = e.kind
+
+    # Hot path first: Ident, Int, Binary, Call
+    if k == "Ident" { return vm_get(env, e.name) }
+    if k == "Int" or k == "Bool" { return e.val }
+    if k == "Binary" {
+        op = e.op
+        if op == "and" {
+            l = vm_eval_expr(e.left, env, st)
+            if not l { return false }
+            return vm_eval_expr(e.right, env, st)
+        }
+        if op == "or" {
+            l = vm_eval_expr(e.left, env, st)
+            if l { return true }
+            return vm_eval_expr(e.right, env, st)
+        }
+        l = vm_eval_expr(e.left, env, st)
+        r = vm_eval_expr(e.right, env, st)
+        if op == "+" { return l + r }
+        if op == "-" { return l - r }
+        if op == "*" { return l * r }
+        if op == "%" { return l % r }
+        if op == "/" { return l / r }
+        if op == "//" { return l // r }
+        if op == "<" { return l < r }
+        if op == "<=" { return l <= r }
+        if op == ">" { return l > r }
+        if op == ">=" { return l >= r }
+        if op == "==" { return l == r }
+        if op == "!=" { return l != r }
+        if op == "&" { return l & r }
+        if op == "|" { return l | r }
+        if op == "^" { return l ^ r }
+        if op == "<<" { return l << r }
+        if op == ">>" { return l >> r }
+    }
+    if k == "Call" {
+        return vm_eval_call(e, env, st)
+    }
+    if k == "Float" { return float(e.raw) }
+    if k == "Nil" { return nil }
+    if k == "Str" {
+        if not e.raw and e.val.contains('{') {
+            return vm_interp(e.val, env, st)
+        }
+        return e.val
+    }
+
+    if k == "List" {
+        out = []
+        for el in e.elems { out.push(vm_eval_expr(el, env, st)) }
+        return out
+    }
+
+    if k == "Map" {
+        m = {}
+        for pair in e.pairs {
+            mk = vm_eval_expr(pair.key, env, st)
+            m[mk] = vm_eval_expr(pair.val, env, st)
+        }
+        return m
+    }
+
+    if k == "Index" {
+        left = vm_eval_expr(e.left, env, st)
+        idx = vm_eval_expr(e.index, env, st)
+        return left[idx]
+    }
+
+    if k == "Member" {
+        obj = vm_eval_expr(e.object, env, st)
+        if e.prop == "len" { return len(obj) }
+        return obj[e.prop]
+    }
+
+    if k == "Unary" {
+        r = vm_eval_expr(e.right, env, st)
+        if e.op == "-" { return -r }
+        if e.op == "not" { return not r }
+    }
+
+    if k == "MethodBlock" {
+        obj = vm_eval_expr(e.object, env, st)
+        if e.method == "times" {
+            i = 0
+            while i < obj {
+                if e.param != "" { env.vars[e.param] = i }
+                vm_exec_block(e.body, env, st)
+                if st.sig == "break" {
+                    st.sig = ""
+                    break
+                }
+                if st.sig == "continue" {
+                    st.sig = ""
+                }
+                if st.sig == "return" { return st.val }
+                i += 1
+            }
+            return nil
+        }
+        if e.method == "map" {
+            out = []
+            for item in obj {
+                if e.param != "" { env.vars[e.param] = item }
+                vm_exec_block(e.body, env, st)
+                out.push(st.val)
+            }
+            return out
+        }
+        if e.method == "filter" {
+            out = []
+            for item in obj {
+                if e.param != "" { env.vars[e.param] = item }
+                vm_exec_block(e.body, env, st)
+                if st.val { out.push(item) }
+            }
+            return out
+        }
+        throw "unknown block method '." + e.method + "'"
+    }
+
+    if k == "Ternary" {
+        if vm_eval_expr(e.cond, env, st) {
+            return vm_eval_expr(e.then, env, st)
+        }
+        return vm_eval_expr(e["else"], env, st)
+    }
+
+    if k == "Match" {
+        return vm_eval_match(e, env, st)
+    }
+
+    if k == "Lambda" {
+        c = env
+        while c != nil { c.captured = true; c = c.parent }
+        return {"_fn": true, "name": "<lambda>", "params": e.params, "defaults": [], "body": e.body, "closure": env}
+    }
+
+    throw "unknown expression '" + k + "'"
+}
+
+fn vm_eval_match(s, env, st) {
+    subj = vm_eval_expr(s.expr, env, st)
+    for arm in s.arms {
+        matched = len(arm.pats) == 0
+        if not matched {
+            for pat in arm.pats {
+                if vm_eval_expr(pat, env, st) == subj {
+                    matched = true
+                    break
+                }
+            }
+        }
+        if matched {
+            vm_exec_block(arm.body, env, st)
+            return st.val
+        }
+    }
+    return nil
+}
+
+fn vm_invoke_fn(callee, arg_vals: list, st) {
+    if st.depth >= 1100 {
+        st.depth = 0
+        throw "stack overflow: max call depth exceeded"
+    }
+    st.depth += 1
+    fenv = nil
+    if len(st.pool) > 0 {
+        fenv = st.pool.pop()
+        fenv.vars.clear()
+        if len(fenv.consts) > 0 { fenv.consts.clear() }
+        fenv.parent = callee.closure
+        fenv.captured = false
+    } else {
+        fenv = vm_new_fn_env(callee.closure)
+    }
+    idx = 0
+    plen = len(callee.params)
+    defs = callee.has("defaults") ? callee.defaults : []
+    while idx < plen {
+        if idx < len(arg_vals) {
+            fenv.vars[callee.params[idx]] = arg_vals[idx]
+        } else if idx < len(defs) and defs[idx] != nil {
+            fenv.vars[callee.params[idx]] = vm_eval_expr(defs[idx], callee.closure, st)
+        } else {
+            fenv.vars[callee.params[idx]] = nil
+        }
+        idx += 1
+    }
+    vm_exec_block(callee.body, fenv, st)
+    st.depth -= 1
+    if not fenv.captured {
+        st.pool.push(fenv)
+    }
+    if st.sig == "return" {
+        st.sig = ""
+        return st.val
+    }
+    return nil
+}
+
+fn vm_eval_call(e, env, st) {
+    if e.callee.kind == "Member" {
+        if e.callee.object.kind == "Ident" {
+            mod = e.callee.object.name
+            m = e.callee.prop
+            if mod == "fs" {
+                if m == "read" { return fs.read(vm_eval_expr(e.args[0], env, st)) }
+                if m == "write" { return fs.write(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "append" { return fs.append(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "exists" { return fs.exists(vm_eval_expr(e.args[0], env, st)) }
+                if m == "remove" { return fs.remove(vm_eval_expr(e.args[0], env, st)) }
+                if m == "mkdir" { return fs.mkdir(vm_eval_expr(e.args[0], env, st)) }
+                if m == "size" { return fs.size(vm_eval_expr(e.args[0], env, st)) }
+                if m == "list" { return fs.list(vm_eval_expr(e.args[0], env, st)) }
+                if m == "read_env" { return fs.read_env(vm_eval_expr(e.args[0], env, st)) }
+                if m == "read_bytes" { return fs.read_bytes(vm_eval_expr(e.args[0], env, st)) }
+                if m == "write_bytes" { return fs.write_bytes(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+            }
+            if mod == "path" {
+                if m == "join" { return path.join(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "base" { return path.base(vm_eval_expr(e.args[0], env, st)) }
+                if m == "dir" { return path.dir(vm_eval_expr(e.args[0], env, st)) }
+                if m == "ext" { return path.ext(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "sys" {
+                if m == "os" { return sys.os() }
+                if m == "arch" { return sys.arch() }
+                if m == "args" {
+                    if st.script_args != nil { return st.script_args }
+                    return sys.args()
+                }
+                if m == "env" { return sys.env(vm_eval_expr(e.args[0], env, st)) }
+                if m == "exit" { return sys.exit(vm_eval_expr(e.args[0], env, st)) }
+                if m == "input" {
+                    if len(e.args) == 0 { return sys.input("") }
+                    return sys.input(vm_eval_expr(e.args[0], env, st))
+                }
+                if m == "exec" { return sys.exec(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "time" {
+                if m == "ms" { return time.ms() }
+                if m == "now" { return time.now() }
+                if m == "format" { return time.format() }
+                if m == "sleep" { return time.sleep(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "cli" {
+                if m == "color" { return cli.color(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "progress" { return cli.progress(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st), vm_eval_expr(e.args[2], env, st)) }
+            }
+            if mod == "math" {
+                if m == "abs" { return math.abs(vm_eval_expr(e.args[0], env, st)) }
+                if m == "min" { return math.min(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "max" { return math.max(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "clamp" { return math.clamp(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st), vm_eval_expr(e.args[2], env, st)) }
+                if m == "sqrt" { return math.sqrt(vm_eval_expr(e.args[0], env, st)) }
+                if m == "pow" { return math.pow(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "floor" { x = vm_eval_expr(e.args[0], env, st); xi = int(x); if x < xi { xi -= 1 }; return xi }
+                if m == "ceil" { x = vm_eval_expr(e.args[0], env, st); xi = int(x); if x > xi { xi += 1 }; return xi }
+                if m == "round" { x = vm_eval_expr(e.args[0], env, st); return x >= 0 ? int(x + 0.5) : int(x - 0.5) }
+                if m == "randint" { return math.randint(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+            }
+            if mod == "crypto" {
+                if m == "hash" { return crypto.hash(vm_eval_expr(e.args[0], env, st)) }
+                if m == "sha256" { return crypto.sha256(vm_eval_expr(e.args[0], env, st)) }
+                if m == "hmac_sha256" { return crypto.hmac_sha256(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+            }
+            if mod == "base64" {
+                if m == "encode" { return base64.encode(vm_eval_expr(e.args[0], env, st)) }
+                if m == "decode" { return base64.decode(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "log" {
+                if m == "info" { return log.info(vm_eval_expr(e.args[0], env, st)) }
+                if m == "warn" { return log.warn(vm_eval_expr(e.args[0], env, st)) }
+                if m == "error" { return log.error(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "json" {
+                if m == "encode" { return json.encode(vm_eval_expr(e.args[0], env, st)) }
+                if m == "decode" { return json.decode(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "csv" {
+                if m == "parse" { return csv.parse(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "db" {
+                if m == "open" { return db.open(vm_eval_expr(e.args[0], env, st)) }
+                if m == "insert" { return db.insert(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st), vm_eval_expr(e.args[2], env, st)) }
+                if m == "select" {
+                    if len(e.args) == 2 { return db.select(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                    return db.select(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st), vm_eval_expr(e.args[2], env, st), vm_eval_expr(e.args[3], env, st))
+                }
+                if m == "delete" { return db.delete(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st), vm_eval_expr(e.args[2], env, st), vm_eval_expr(e.args[3], env, st)) }
+                if m == "count" { return db.count(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+            }
+            if mod == "http" {
+                if m == "serve" { throw "http.serve requires native build: eftu build <file.eftu> <out>" }
+                if m == "get" { return http.get(vm_eval_expr(e.args[0], env, st)) }
+                if m == "download" { return http.download(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "post" {
+                    if len(e.args) == 2 { return http.post(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                    return http.post(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st), vm_eval_expr(e.args[2], env, st))
+                }
+            }
+            if mod == "term" {
+                if m == "clear" { return term.clear() }
+                if m == "move" { return term.move(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "hr" {
+                    if len(e.args) == 0 { return term.hr() }
+                    return term.hr(vm_eval_expr(e.args[0], env, st))
+                }
+                if m == "box" { return term.box(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "size" { return term.size() }
+                if m == "read_key" { return term.read_key() }
+            }
+            if mod == "proc" {
+                if m == "run" { return proc.run(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "url" {
+                if m == "encode" { return url.encode(vm_eval_expr(e.args[0], env, st)) }
+                if m == "decode" { return url.decode(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "hex" {
+                if m == "encode" { return hex.encode(vm_eval_expr(e.args[0], env, st)) }
+                if m == "decode" { return hex.decode(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "uuid" {
+                if m == "v4" { return uuid.v4() }
+            }
+            if mod == "re" {
+                if m == "match" { return re.match(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "find" { return re.find(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+            }
+            if mod == "env" {
+                if m == "get" {
+                    if len(e.args) == 1 { return env.get(vm_eval_expr(e.args[0], env, st)) }
+                    return env.get(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st))
+                }
+                if m == "set" { return env.set(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "has" { return env.has(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "text" {
+                if m == "lines" { return text.lines(vm_eval_expr(e.args[0], env, st)) }
+                if m == "words" { return text.words(vm_eval_expr(e.args[0], env, st)) }
+                if m == "pad" { return text.pad(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+            }
+            if mod == "net" {
+                if m == "hostname" { return net.hostname() }
+                if m == "resolve" { return net.resolve(vm_eval_expr(e.args[0], env, st)) }
+                if m == "port_open" { return net.port_open(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+            }
+            if mod == "os" {
+                if m == "pid" { return os.pid() }
+                if m == "cwd" { return os.cwd() }
+                if m == "chdir" { return os.chdir(vm_eval_expr(e.args[0], env, st)) }
+                if m == "cpus" { return os.cpus() }
+                if m == "self_bundle" { return os.self_bundle() }
+                if m == "create_bundle" { return os.create_bundle(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+            }
+            if mod == "cache" {
+                if m == "set" {
+                    if len(e.args) == 2 { return cache.set(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                    return cache.set(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st), vm_eval_expr(e.args[2], env, st))
+                }
+                if m == "get" { return cache.get(vm_eval_expr(e.args[0], env, st)) }
+                if m == "has" { return cache.has(vm_eval_expr(e.args[0], env, st)) }
+                if m == "del" { return cache.del(vm_eval_expr(e.args[0], env, st)) }
+                if m == "clear" { return cache.clear() }
+            }
+            if mod == "queue" {
+                if m == "push" { return queue.push(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "pop" { return queue.pop(vm_eval_expr(e.args[0], env, st)) }
+                if m == "len" { return queue.len(vm_eval_expr(e.args[0], env, st)) }
+                if m == "clear" { return queue.clear(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "kv" {
+                if m == "open" { return kv.open(vm_eval_expr(e.args[0], env, st)) }
+                if m == "set" { return kv.set(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st), vm_eval_expr(e.args[2], env, st)) }
+                if m == "get" {
+                    if len(e.args) == 2 { return kv.get(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                    return kv.get(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st), vm_eval_expr(e.args[2], env, st))
+                }
+                if m == "del" { return kv.del(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "keys" { return kv.keys(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "tcp" {
+                if m == "listen" { return tcp.listen(vm_eval_expr(e.args[0], env, st)) }
+                if m == "accept" { return tcp.accept(vm_eval_expr(e.args[0], env, st)) }
+                if m == "connect" { return tcp.connect(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "send" { return tcp.send(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "recv" {
+                    if len(e.args) == 1 { return tcp.recv(vm_eval_expr(e.args[0], env, st)) }
+                    return tcp.recv(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st))
+                }
+                if m == "close" { return tcp.close(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "sync" {
+                if m == "lock" {
+                    if len(e.args) == 0 { return sync.lock() }
+                    return sync.lock(vm_eval_expr(e.args[0], env, st))
+                }
+                if m == "unlock" {
+                    if len(e.args) == 0 { return sync.unlock() }
+                    return sync.unlock(vm_eval_expr(e.args[0], env, st))
+                }
+            }
+            if mod == "rand" {
+                if m == "int" { return rand.int(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "float" { return rand.float() }
+                if m == "bytes" { return rand.bytes(vm_eval_expr(e.args[0], env, st)) }
+                if m == "hex" { return rand.hex(vm_eval_expr(e.args[0], env, st)) }
+                if m == "choice" { return rand.choice(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "fmt" {
+                if m == "num" { return fmt.num(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "bytes" { return fmt.bytes(vm_eval_expr(e.args[0], env, st)) }
+                if m == "pad_left" {
+                    if len(e.args) == 2 { return fmt.pad_left(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                    return fmt.pad_left(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st), vm_eval_expr(e.args[2], env, st))
+                }
+                if m == "pad_right" {
+                    if len(e.args) == 2 { return fmt.pad_right(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                    return fmt.pad_right(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st), vm_eval_expr(e.args[2], env, st))
+                }
+            }
+            if mod == "ini" {
+                if m == "parse" { return std_ini_parse(vm_eval_expr(e.args[0], env, st)) }
+                if m == "stringify" { return std_ini_stringify(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "query" {
+                if m == "parse" { return std_query_parse(vm_eval_expr(e.args[0], env, st)) }
+                if m == "encode" { return std_query_encode(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "toml" {
+                if m == "parse" { return std_toml_parse(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "tmpl" {
+                if m == "render" { return std_tmpl_render(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+            }
+            if mod == "valid" {
+                if m == "email" { return std_valid_email(vm_eval_expr(e.args[0], env, st)) }
+                if m == "url" { return std_valid_url(vm_eval_expr(e.args[0], env, st)) }
+                if m == "int_str" { return std_valid_int_str(vm_eval_expr(e.args[0], env, st)) }
+                if m == "uuid" { return std_valid_uuid(vm_eval_expr(e.args[0], env, st)) }
+                if m == "ip" { return std_valid_ip(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "args" {
+                if m == "parse" {
+                    if len(e.args) == 0 { return std_args_parse(sys.args()) }
+                    return std_args_parse(vm_eval_expr(e.args[0], env, st))
+                }
+            }
+            if mod == "stats" {
+                if m == "mean" { return std_stats_mean(vm_eval_expr(e.args[0], env, st)) }
+                if m == "median" { return std_stats_median(vm_eval_expr(e.args[0], env, st)) }
+                if m == "min" { return vm_eval_expr(e.args[0], env, st).min() }
+                if m == "max" { return vm_eval_expr(e.args[0], env, st).max() }
+                if m == "sum" { return vm_eval_expr(e.args[0], env, st).sum() }
+            }
+            if mod == "diff" {
+                if m == "lines" { return std_diff_lines(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "changed" { return std_diff_changed(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+            }
+            if mod == "table" {
+                if m == "render" { return std_table_render(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+            }
+            if mod == "router" {
+                if m == "match" { return std_router_match(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+            }
+            if mod == "task" {
+                if m == "spawn" {
+                    fn_obj = vm_eval_expr(e.args[0], env, st)
+                    st.tasks.push(fn_obj)
+                    return true
+                }
+                if m == "wait_all" {
+                    pending = st.tasks
+                    st.tasks = []
+                    for tf in pending {
+                        if tf.has("_fn") {
+                            fenv = vm_new_fn_env(tf.closure)
+                            vm_exec_block(tf.body, fenv, st)
+                            if st.sig == "return" { st.sig = "" }
+                        }
+                    }
+                    return nil
+                }
+            }
+            if mod == "gc" {
+                if m == "collect" { return gc.collect() }
+                if m == "stats" { return gc.stats() }
+            }
+        }
+
+        obj = vm_eval_expr(e.callee.object, env, st)
+        m = e.callee.prop
+        # 1. Check impl methods on struct instances (obj._type)
+        has_t = false
+        try { has_t = obj.has("_type") } catch _e { has_t = false }
+        if has_t {
+            tname = obj._type
+            if st.impls.has(tname) and st.impls[tname].has(m) {
+                av = [obj]
+                for a in e.args { av.push(vm_eval_expr(a, env, st)) }
+                return vm_invoke_fn(st.impls[tname][m], av, st)
+            }
+        }
+        # 2. Check map-stored callable (aliased module import or map closure!)
+        has_m = false
+        try { has_m = obj.has(m) } catch _e { has_m = false }
+        if has_m {
+            mv = obj[m]
+            is_fn = false
+            try { is_fn = mv.has("_fn") } catch _e { is_fn = false }
+            if is_fn {
+                av = []
+                for a in e.args { av.push(vm_eval_expr(a, env, st)) }
+                return vm_invoke_fn(mv, av, st)
+            }
+            is_st = false
+            try { is_st = mv.has("_struct") } catch _e { is_st = false }
+            if is_st {
+                inst = {"_type": mv.name}
+                idx = 0
+                while idx < len(mv.fields) {
+                    inst[mv.fields[idx]] = vm_eval_expr(e.args[idx], env, st)
+                    idx += 1
+                }
+                return inst
+            }
+        }
+        if m == "push" { return obj.push(vm_eval_expr(e.args[0], env, st)) }
+        if m == "pop" { return obj.pop() }
+        if m == "has" { return obj.has(vm_eval_expr(e.args[0], env, st)) }
+        if m == "delete" { return obj.delete(vm_eval_expr(e.args[0], env, st)) }
+        if m == "keys" { return obj.keys() }
+        if m == "values" { return obj.values() }
+        if m == "clear" { return obj.clear() }
+        if m == "sum" { return obj.sum() }
+        if m == "min" { return obj.min() }
+        if m == "max" { return obj.max() }
+        if m == "sort" { return obj.sort() }
+        if m == "first" { return obj.first() }
+        if m == "last" { return obj.last() }
+        if m == "reverse" { return obj.reverse() }
+        if m == "slice" { return obj.slice(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+        if m == "contains" { return obj.contains(vm_eval_expr(e.args[0], env, st)) }
+        if m == "index_of" { return obj.index_of(vm_eval_expr(e.args[0], env, st)) }
+        if m == "chars" { return obj.chars() }
+        if m == "starts_with" { return obj.starts_with(vm_eval_expr(e.args[0], env, st)) }
+        if m == "ends_with" { return obj.ends_with(vm_eval_expr(e.args[0], env, st)) }
+        if m == "upper" { return obj.upper() }
+        if m == "lower" { return obj.lower() }
+        if m == "trim" { return obj.trim() }
+        if m == "split" { return obj.split(vm_eval_expr(e.args[0], env, st)) }
+        if m == "replace" { return obj.replace(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+        if m == "join" { return obj.join(vm_eval_expr(e.args[0], env, st)) }
+        throw "unknown method '." + m + "'"
+    }
+
+    if e.callee.kind == "Ident" {
+        cname = e.callee.name
+        if cname == "print" {
+            parts = []
+            for a in e.args { parts.push(str(vm_eval_expr(a, env, st))) }
+            print(parts.join(" "))
+            return nil
+        }
+        if cname == "str" { return str(vm_eval_expr(e.args[0], env, st)) }
+        if cname == "int" { return int(vm_eval_expr(e.args[0], env, st)) }
+        if cname == "float" { return float(vm_eval_expr(e.args[0], env, st)) }
+        if cname == "len" { return len(vm_eval_expr(e.args[0], env, st)) }
+        if cname == "ord" { return ord(vm_eval_expr(e.args[0], env, st)) }
+        if cname == "chr" { return chr(vm_eval_expr(e.args[0], env, st)) }
+        if cname == "assert" {
+            if len(e.args) == 1 { return assert(vm_eval_expr(e.args[0], env, st)) }
+            return assert(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st))
+        }
+    }
+
+    callee = vm_eval_expr(e.callee, env, st)
+    if callee.has("_fn") {
+        av = []
+        for a in e.args { av.push(vm_eval_expr(a, env, st)) }
+        return vm_invoke_fn(callee, av, st)
+    }
+    if callee.has("_struct") {
+        inst = {"_type": callee.name}
+        idx = 0
+        while idx < len(callee.fields) {
+            inst[callee.fields[idx]] = vm_eval_expr(e.args[idx], env, st)
+            idx += 1
+        }
+        return inst
+    }
+    throw "value is not callable"
+}

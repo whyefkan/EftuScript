@@ -1,0 +1,1603 @@
+# EftuScript Self-Hosted Native Compiler (100% written in EftuScript!)
+# Translates EftuScript AST -> Portable C99 -> Native Machine Binary (Linux/Windows/macOS)
+
+import "lexer.eftu"
+import "parser.eftu"
+import "runtime_emit.eftu"
+import "std_pure.eftu"
+
+fn c_escape(s: str) -> str {
+    out = ""
+    i = 0
+    n = s.len
+    while i < n {
+        ch = s[i]
+        if ch == "\\" {
+            out += "\\\\"
+        } else if ch == "\"" {
+            out += "\\\""
+        } else if ch == "\n" {
+            out += "\\n"
+        } else if ch == "\r" {
+            out += "\\r"
+        } else if ch == "\t" {
+            out += "\\t"
+        } else {
+            out += ch
+        }
+        i += 1
+    }
+    return out
+}
+
+fn dir_of(path: str) -> str {
+    i = path.len - 1
+    while i >= 0 {
+        if path[i] == "/" or path[i] == "\\" {
+            return path.slice(0, i)
+        }
+        i -= 1
+    }
+    return "."
+}
+
+fn join_path(dir: str, file: str) -> str {
+    if dir == "." or dir == "" {
+        return file
+    }
+    return dir + "/" + file
+}
+
+fn collect_vars(stmts: list, seen, out: list) {
+    for s in stmts {
+        k = s.kind
+        if k == "Assign" {
+            if s.op == "=" and not seen.has(s.name) {
+                seen[s.name] = true
+                out.push(s.name)
+            }
+        } else if k == "DestructAssign" {
+            for nm in s.names {
+                if not seen.has(nm) {
+                    seen[nm] = true
+                    out.push(nm)
+                }
+            }
+        } else if k == "If" {
+            collect_vars(s.then, seen, out)
+            if s["else"] != nil {
+                collect_vars(s["else"], seen, out)
+            }
+        } else if k == "Match" {
+            for arm in s.arms {
+                collect_vars(arm.body, seen, out)
+            }
+        } else if k == "While" {
+            collect_vars(s.body, seen, out)
+        } else if k == "For" {
+            if not seen.has(s.iter) {
+                seen[s.iter] = true
+                out.push(s.iter)
+            }
+            if s.has("iter2") and s.iter2 != "" and not seen.has(s.iter2) {
+                seen[s.iter2] = true
+                out.push(s.iter2)
+            }
+            collect_vars(s.body, seen, out)
+        } else if k == "TryCatch" {
+            collect_vars(s["try"], seen, out)
+            if s["var"] != "" and not seen.has(s["var"]) {
+                seen[s["var"]] = true
+                out.push(s["var"])
+            }
+            collect_vars(s["catch"], seen, out)
+        } else if k == "ExprStmt" {
+            if s.expr.kind == "MethodBlock" {
+                if s.expr.param != "" and not seen.has(s.expr.param) {
+                    seen[s.expr.param] = true
+                    out.push(s.expr.param)
+                }
+                collect_vars(s.expr.body, seen, out)
+            }
+        }
+    }
+}
+
+fn collect_free_expr(e, bound, scope, caps_seen, caps: list) {
+    if e == nil { return }
+    k = e.kind
+    if k == "Ident" {
+        if not bound.has(e.name) and scope.has(e.name) and not caps_seen.has(e.name) {
+            caps_seen[e.name] = true
+            caps.push(e.name)
+        }
+        return
+    }
+    if k == "Unary" { collect_free_expr(e.right, bound, scope, caps_seen, caps); return }
+    if k == "Binary" { collect_free_expr(e.left, bound, scope, caps_seen, caps); collect_free_expr(e.right, bound, scope, caps_seen, caps); return }
+    if k == "Ternary" { collect_free_expr(e.cond, bound, scope, caps_seen, caps); collect_free_expr(e.then, bound, scope, caps_seen, caps); collect_free_expr(e["else"], bound, scope, caps_seen, caps); return }
+    if k == "List" { for el in e.elems { collect_free_expr(el, bound, scope, caps_seen, caps) }; return }
+    if k == "Map" { for pr in e.pairs { collect_free_expr(pr.key, bound, scope, caps_seen, caps); collect_free_expr(pr.val, bound, scope, caps_seen, caps) }; return }
+    if k == "Index" { collect_free_expr(e.left, bound, scope, caps_seen, caps); collect_free_expr(e.index, bound, scope, caps_seen, caps); return }
+    if k == "Member" { collect_free_expr(e.object, bound, scope, caps_seen, caps); return }
+    if k == "Call" { collect_free_expr(e.callee, bound, scope, caps_seen, caps); for a in e.args { collect_free_expr(a, bound, scope, caps_seen, caps) }; return }
+    if k == "Match" {
+        collect_free_expr(e.expr, bound, scope, caps_seen, caps)
+        for arm in e.arms {
+            for pat in arm.pats { collect_free_expr(pat, bound, scope, caps_seen, caps) }
+            collect_free_stmts(arm.body, bound, scope, caps_seen, caps)
+        }
+        return
+    }
+    if k == "Lambda" {
+        b2 = {}
+        for bk in bound.keys() { b2[bk] = true }
+        for pn in e.params { b2[pn] = true }
+        collect_free_stmts(e.body, b2, scope, caps_seen, caps)
+    }
+}
+
+fn collect_free_stmts(stmts: list, bound, scope, caps_seen, caps: list) {
+    for s in stmts {
+        k = s.kind
+        if k == "Assign" {
+            collect_free_expr(s.value, bound, scope, caps_seen, caps)
+            if s.op != "=" and not bound.has(s.name) and scope.has(s.name) and not caps_seen.has(s.name) {
+                caps_seen[s.name] = true; caps.push(s.name)
+            }
+            if s.op == "=" { bound[s.name] = true }
+        } else if k == "DestructAssign" {
+            collect_free_expr(s.value, bound, scope, caps_seen, caps)
+            for nm in s.names { bound[nm] = true }
+        } else if k == "TargetAssign" {
+            collect_free_expr(s.target, bound, scope, caps_seen, caps)
+            collect_free_expr(s.value, bound, scope, caps_seen, caps)
+        } else if k == "If" {
+            collect_free_expr(s.cond, bound, scope, caps_seen, caps)
+            collect_free_stmts(s.then, bound, scope, caps_seen, caps)
+            if s["else"] != nil { collect_free_stmts(s["else"], bound, scope, caps_seen, caps) }
+        } else if k == "Match" {
+            collect_free_expr(s.expr, bound, scope, caps_seen, caps)
+            for arm in s.arms {
+                for pat in arm.pats { collect_free_expr(pat, bound, scope, caps_seen, caps) }
+                collect_free_stmts(arm.body, bound, scope, caps_seen, caps)
+            }
+        } else if k == "While" {
+            collect_free_expr(s.cond, bound, scope, caps_seen, caps)
+            collect_free_stmts(s.body, bound, scope, caps_seen, caps)
+        } else if k == "For" {
+            collect_free_expr(s.iterable, bound, scope, caps_seen, caps)
+            bound[s.iter] = true
+            if s.has("iter2") and s.iter2 != "" { bound[s.iter2] = true }
+            collect_free_stmts(s.body, bound, scope, caps_seen, caps)
+        } else if k == "Return" {
+            collect_free_expr(s.value, bound, scope, caps_seen, caps)
+        } else if k == "Throw" {
+            collect_free_expr(s.value, bound, scope, caps_seen, caps)
+        } else if k == "TryCatch" {
+            collect_free_stmts(s["try"], bound, scope, caps_seen, caps)
+            if s["var"] != "" { bound[s["var"]] = true }
+            collect_free_stmts(s["catch"], bound, scope, caps_seen, caps)
+        } else if k == "ExprStmt" {
+            collect_free_expr(s.expr, bound, scope, caps_seen, caps)
+        }
+    }
+}
+
+fn emit_str_interp(s: str, ctx) -> str {
+    parts = []
+    buf = ""
+    i = 0
+    n = s.len
+    while i < n {
+        if s[i] == "\\" and i + 1 < n and (s[i + 1] == '{' or s[i + 1] == '}') {
+            buf += s[i + 1]
+            i += 2
+            continue
+        }
+        if s[i] == '{' {
+            if buf != "" {
+                parts.push("ev_str(\"" + c_escape(buf) + "\")")
+                buf = ""
+            }
+            depth = 1
+            j = i + 1
+            while j < n and depth > 0 {
+                if s[j] == '{' { depth += 1 } else if s[j] == '}' { depth -= 1 }
+                j += 1
+            }
+            if depth != 0 {
+                buf += '{'
+                i += 1
+                continue
+            }
+            expr_src = s.slice(i + 1, j - 1)
+            ep = parse(tokenize(expr_src))
+            if len(ep.stmts) == 0 {
+                buf += '{}'
+                i = j
+                continue
+            }
+            parts.push("ef_str(" + emit_expr(ep.stmts[0].expr, ctx) + ")")
+            i = j
+            continue
+        }
+        buf += s[i]
+        i += 1
+    }
+    if buf != "" or len(parts) == 0 {
+        parts.push("ev_str(\"" + c_escape(buf) + "\")")
+    }
+    res = parts[0]
+    k = 1
+    while k < len(parts) {
+        res = "ef_add(" + res + ", " + parts[k] + ")"
+        k += 1
+    }
+    return res
+}
+
+fn emit_expr(e, ctx) -> str {
+    k = e.kind
+    if k == "Int" {
+        return "ev_int(" + str(e.val) + "LL)"
+    }
+    if k == "Float" {
+        return "ev_float(" + e.raw + ")"
+    }
+    if k == "Str" {
+        if not e.raw and e.val.contains('{') {
+            return emit_str_interp(e.val, ctx)
+        }
+        return "ev_lit(\"" + c_escape(e.val) + "\")"
+    }
+    if k == "Bool" {
+        if e.val { return "ev_bool(true)" }
+        return "ev_bool(false)"
+    }
+    if k == "Nil" {
+        return "ev_nil()"
+    }
+    if k == "Ident" {
+        if ctx.fn_defs.has(e.name) and not ctx.cur_scope.has(e.name) {
+            wname = "ef_wrap_" + e.name
+            if not ctx.wrapped.has(e.name) {
+                ctx.wrapped[e.name] = true
+                fd = ctx.fn_defs[e.name]
+                wargs = []
+                wi = 0
+                while wi < len(fd.params) {
+                    wargs.push("(" + str(wi) + " < _nargs ? _args[" + str(wi) + "] : ev_nil())")
+                    wi += 1
+                }
+                ctx.lam_fwd.push("static EVal " + wname + "(EClosure* _cl, EVal* _args, int _nargs);")
+                ctx.lam_defs.push("static EVal " + wname + "(EClosure* _cl, EVal* _args, int _nargs) { (void)_cl; (void)_args; (void)_nargs; return ef_fn_" + e.name + "(" + wargs.join(", ") + "); }")
+            }
+            return "ev_closure(" + wname + ", 0, \"" + e.name + "\")"
+        }
+        return "v_" + e.name
+    }
+    if k == "Unary" {
+        r = emit_expr(e.right, ctx)
+        if e.op == "-" { return "ef_neg(" + r + ")" }
+        if e.op == "not" { return "ev_bool(!ef_truthy(" + r + "))" }
+    }
+    if k == "Binary" {
+        l = emit_expr(e.left, ctx)
+        r = emit_expr(e.right, ctx)
+        op = e.op
+        if op == "+" { return "ef_add(" + l + ", " + r + ")" }
+        if op == "-" { return "ef_sub(" + l + ", " + r + ")" }
+        if op == "*" { return "ef_mul(" + l + ", " + r + ")" }
+        if op == "/" { return "ef_div(" + l + ", " + r + ")" }
+        if op == "//" { return "ef_fdiv(" + l + ", " + r + ")" }
+        if op == "%" { return "ef_mod(" + l + ", " + r + ")" }
+        if op == "&" { return "ef_band(" + l + ", " + r + ")" }
+        if op == "|" { return "ef_bor(" + l + ", " + r + ")" }
+        if op == "^" { return "ef_bxor(" + l + ", " + r + ")" }
+        if op == "<<" { return "ef_shl(" + l + ", " + r + ")" }
+        if op == ">>" { return "ef_shr(" + l + ", " + r + ")" }
+        if op == "==" { return "ef_eq(" + l + ", " + r + ")" }
+        if op == "!=" { return "ef_neq(" + l + ", " + r + ")" }
+        if op == "<" { return "ef_lt(" + l + ", " + r + ")" }
+        if op == "<=" { return "ef_lte(" + l + ", " + r + ")" }
+        if op == ">" { return "ef_gt(" + l + ", " + r + ")" }
+        if op == ">=" { return "ef_gte(" + l + ", " + r + ")" }
+        if op == "and" { return "ev_bool(ef_truthy(" + l + ") && ef_truthy(" + r + "))" }
+        if op == "or" { return "ev_bool(ef_truthy(" + l + ") || ef_truthy(" + r + "))" }
+    }
+    if k == "List" {
+        if len(e.elems) == 0 {
+            return "ev_list()"
+        }
+        tmp = "ef_list_t" + str(ctx.tmp)
+        ctx.tmp += 1
+        code = '({ EVal ' + tmp + ' = ev_list(); '
+        for el in e.elems {
+            code += "ef_list_push(" + tmp + ", " + emit_expr(el, ctx) + "); "
+        }
+        code += tmp + "; })"
+        return code
+    }
+    if k == "Map" {
+        if len(e.pairs) == 0 {
+            return "ev_map()"
+        }
+        tmp = "ef_map_t" + str(ctx.tmp)
+        ctx.tmp += 1
+        code = '({ EVal ' + tmp + ' = ev_map(); '
+        for pair in e.pairs {
+            code += "ef_map_set(" + tmp + ", (" + emit_expr(pair.key, ctx) + ").s, " + emit_expr(pair.val, ctx) + "); "
+        }
+        code += tmp + "; })"
+        return code
+    }
+    if k == "Index" {
+        return "ef_index_get(" + emit_expr(e.left, ctx) + ", " + emit_expr(e.index, ctx) + ")"
+    }
+    if k == "Member" {
+        return "ef_prop_get(" + emit_expr(e.object, ctx) + ", \"" + e.prop + "\")"
+    }
+    if k == "Ternary" {
+        return "(ef_truthy(" + emit_expr(e.cond, ctx) + ") ? (" + emit_expr(e.then, ctx) + ") : (" + emit_expr(e["else"], ctx) + "))"
+    }
+    if k == "Call" {
+        return emit_call(e, ctx)
+    }
+    if k == "MethodBlock" {
+        if e.method == "map" or e.method == "filter" {
+            lv = "ef_ml" + str(ctx.tmp)
+            ov = "ef_mo" + str(ctx.tmp)
+            iv = "ef_mi" + str(ctx.tmp)
+            ctx.tmp += 1
+            bexpr = emit_expr(e.body[0].expr, ctx)
+            code = '({ EVal ' + lv + ' = ' + emit_expr(e.object, ctx) + '; EVal ' + ov + ' = ev_list(); '
+            code += 'for (int ' + iv + ' = 0; ' + iv + ' < ' + lv + '.l->len; ' + iv + '++) { '
+            if e.param != "" {
+                code += 'EVal v_' + e.param + ' = ' + lv + '.l->items[' + iv + ']; '
+            }
+            if e.method == "map" {
+                code += 'ef_list_push(' + ov + ', ' + bexpr + '); '
+            } else {
+                code += 'if (ef_truthy(' + bexpr + ')) ef_list_push(' + ov + ', ' + lv + '.l->items[' + iv + ']); '
+            }
+            code += '} ' + ov + '; })'
+            return code
+        }
+    }
+    if k == "Match" {
+        ms = "ef_ms" + str(ctx.tmp)
+        mr = "ef_mr" + str(ctx.tmp)
+        ctx.tmp += 1
+        code = '({ EVal ' + ms + ' = ' + emit_expr(e.expr, ctx) + '; EVal ' + mr + ' = ev_nil(); '
+        ai = 0
+        for arm in e.arms {
+            if len(arm.pats) == 0 {
+                if ai > 0 { code += ' else { ' } else { code += ' { ' }
+            } else {
+                conds = []
+                for pat in arm.pats { conds.push("ef_eq(" + ms + ", " + emit_expr(pat, ctx) + ").b") }
+                if ai > 0 { code += ' else if (' + conds.join(" || ") + ') { ' } else { code += ' if (' + conds.join(" || ") + ') { ' }
+            }
+            blen = len(arm.body)
+            bi = 0
+            while bi < blen {
+                bs = arm.body[bi]
+                if bi == blen - 1 and bs.kind == "ExprStmt" {
+                    code += mr + ' = ' + emit_expr(bs.expr, ctx) + '; '
+                } else {
+                    bout = []
+                    emit_stmt(bs, ctx, bout)
+                    code += bout.join(" ") + ' '
+                }
+                bi += 1
+            }
+            code += '}'
+            ai += 1
+        }
+        code += ' ' + mr + '; })'
+        return code
+    }
+    if k == "Lambda" {
+        lid = "ef_lam_" + str(ctx.tmp)
+        ctx.tmp += 1
+        bound = {}
+        for pn in e.params { bound[pn] = true }
+        caps_seen = {}
+        caps = []
+        collect_free_stmts(e.body, bound, ctx.cur_scope, caps_seen, caps)
+        ctx.lam_fwd.push("static EVal " + lid + "(EClosure* _cl, EVal* _args, int _nargs);")
+        ldef = []
+        ldef.push("static EVal " + lid + "(EClosure* _cl, EVal* _args, int _nargs) {")
+        ldef.push("  (void)_cl; (void)_args; (void)_nargs; ef_enter_fn(); ef_bt_push(\"<lambda>\");")
+        lseen = {}
+        ci = 0
+        while ci < len(caps) {
+            ldef.push("  EVal v_" + caps[ci] + " = _cl->caps[" + str(ci) + "];")
+            lseen[caps[ci]] = true
+            ci += 1
+        }
+        pi = 0
+        while pi < len(e.params) {
+            ldef.push("  EVal v_" + e.params[pi] + " = (" + str(pi) + " < _nargs ? _args[" + str(pi) + "] : ev_nil());")
+            lseen[e.params[pi]] = true
+            pi += 1
+        }
+        llocs = []
+        collect_vars(e.body, lseen, llocs)
+        for lv in llocs {
+            ldef.push("  EVal v_" + lv + " = ev_nil();")
+        }
+        prev_scope = ctx.cur_scope
+        new_scope = {}
+        for sk in lseen.keys() { new_scope[sk] = true }
+        ctx.cur_scope = new_scope
+        prev_consts = ctx.consts
+        ctx.consts = {}
+        emit_stmts(e.body, ctx, ldef)
+        ctx.consts = prev_consts
+        ctx.cur_scope = prev_scope
+        ldef.push("  ef_bt_pop(); ef_leave_fn(); return ev_nil();")
+        ldef.push("}")
+        ctx.lam_defs.push(ldef.join("\n"))
+        ccode = '({ EVal _lc = ev_closure(' + lid + ', ' + str(len(caps)) + ', "<lambda>"); '
+        ci = 0
+        while ci < len(caps) {
+            ccode += '_lc.fn->caps[' + str(ci) + '] = v_' + caps[ci] + '; '
+            ci += 1
+        }
+        ccode += '_lc; })'
+        return ccode
+    }
+    throw "Compiler error: unsupported expression '" + k + "'"
+}
+
+fn emit_call(e, ctx) -> str {
+    # Method calls: obj.method(args...)
+    if e.callee.kind == "Member" {
+        obj = e.callee.object
+        m = e.callee.prop
+        # Built-in module calls: fs.*, sys.*, time.*
+        if obj.kind == "Ident" {
+            mod = obj.name
+            if mod == "fs" {
+                if m == "read" { return "ef_fs_read(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "write" { return "ef_fs_write(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "append" { return "ef_fs_append(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "exists" { return "ef_fs_exists(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "remove" { return "ef_fs_remove(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "mkdir" { return "ef_fs_mkdir(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "size" { return "ef_fs_size(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "list" { return "ef_fs_list(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "read_env" { return "ef_fs_read_env(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "read_bytes" { return "ef_fs_read_bytes(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "write_bytes" { return "ef_fs_write_bytes(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "chmod_exec" { return "ef_fs_chmod_exec(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "path" {
+                if m == "join" { return "ef_path_join(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "base" { return "ef_path_base(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "dir" { return "ef_path_dir(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "ext" { return "ef_path_ext(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "sys" {
+                if m == "args" { return "ef_sys_args()" }
+                if m == "os" { return "ef_sys_os()" }
+                if m == "arch" { return "ef_sys_arch()" }
+                if m == "env" { return "ef_sys_env(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "exit" { return "ef_sys_exit(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "input" {
+                    if len(e.args) == 0 { return "ef_sys_input(ev_str(\"\"))" }
+                    return "ef_sys_input(" + emit_expr(e.args[0], ctx) + ")"
+                }
+                if m == "exec" {
+                    if len(e.args) == 3 {
+                        return "ef_sys_exec(" + emit_expr(e.args[2], ctx) + ")"
+                    }
+                    return "ef_sys_exec(" + emit_expr(e.args[0], ctx) + ")"
+                }
+            }
+            if mod == "time" {
+                if m == "ms" { return "ef_time_ms()" }
+                if m == "now" { return "ef_time_now()" }
+                if m == "format" { return "ef_time_format()" }
+                if m == "sleep" { return "ef_time_sleep(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "gc" {
+                if m == "collect" { return "ef_gc_collect()" }
+                if m == "stats" { return "ef_gc_stats()" }
+            }
+            if mod == "cli" {
+                if m == "color" { return "ef_cli_color(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "progress" { return "ef_cli_progress(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")" }
+            }
+            if mod == "math" {
+                if m == "abs" { return "ef_math_abs(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "min" { return "ef_math_min(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "max" { return "ef_math_max(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "clamp" { return "ef_math_clamp(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")" }
+                if m == "sqrt" { return "ef_math_sqrt(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "pow" { return "ef_math_pow(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "floor" { return "ef_math_floor(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "ceil" { return "ef_math_ceil(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "round" { return "ef_math_round(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "sin" { return "ef_math_sin(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "cos" { return "ef_math_cos(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "randint" { return "ef_math_randint(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+            }
+            if mod == "crypto" {
+                if m == "hash" { return "ef_crypto_hash(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "sha256" { return "ef_crypto_sha256(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "hmac_sha256" { return "ef_crypto_hmac_sha256(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+            }
+            if mod == "base64" {
+                if m == "encode" { return "ef_b64_encode(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "decode" { return "ef_b64_decode(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "log" {
+                if m == "info" { return "ef_log_info(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "warn" { return "ef_log_warn(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "error" { return "ef_log_error(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "json" {
+                if m == "encode" { return "ef_json_encode(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "decode" { return "ef_json_decode(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "csv" {
+                if m == "parse" { return "ef_csv_parse(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "db" {
+                if m == "open" { return "ef_db_open(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "insert" { return "ef_db_insert(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")" }
+                if m == "select" {
+                    if len(e.args) == 2 { return "ef_db_select(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", ev_nil(), ev_nil())" }
+                    return "ef_db_select(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ")"
+                }
+                if m == "delete" { return "ef_db_delete(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ")" }
+                if m == "count" { return "ef_db_count(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+            }
+            if mod == "http" {
+                if m == "serve" { return "ef_http_serve(" + emit_expr(e.args[0], ctx) + ", ef_fn_" + e.args[1].name + ")" }
+                if m == "get" { return "ef_http_get(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "download" { return "ef_http_download(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "post" {
+                    if len(e.args) == 2 { return "ef_http_post(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", ev_nil())" }
+                    return "ef_http_post(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")"
+                }
+            }
+            if mod == "term" {
+                if m == "clear" { return "ef_term_clear()" }
+                if m == "move" { return "ef_term_move(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "hr" {
+                    if len(e.args) == 0 { return "ef_term_hr(ev_int(40))" }
+                    return "ef_term_hr(" + emit_expr(e.args[0], ctx) + ")"
+                }
+                if m == "box" { return "ef_term_box(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "size" { return "ef_term_size()" }
+                if m == "read_key" { return "ef_term_read_key()" }
+            }
+            if mod == "proc" {
+                if m == "run" { return "ef_proc_run(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "url" {
+                if m == "encode" { return "ef_url_encode(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "decode" { return "ef_url_decode(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "hex" {
+                if m == "encode" { return "ef_hex_encode(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "decode" { return "ef_hex_decode(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "uuid" {
+                if m == "v4" { return "ef_uuid_v4()" }
+            }
+            if mod == "re" {
+                if m == "match" { return "ef_re_match(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "find" { return "ef_re_find(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+            }
+            if mod == "env" {
+                if m == "get" {
+                    if len(e.args) == 1 { return "ef_env_get(" + emit_expr(e.args[0], ctx) + ", ev_lit(\"\"))" }
+                    return "ef_env_get(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")"
+                }
+                if m == "set" { return "ef_env_set(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "has" { return "ef_env_has(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "text" {
+                if m == "lines" { return "ef_text_lines(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "words" { return "ef_text_words(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "pad" { return "ef_text_pad(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+            }
+            if mod == "net" {
+                if m == "hostname" { return "ef_net_hostname()" }
+                if m == "resolve" { return "ef_net_resolve(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "port_open" { return "ef_net_port_open(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+            }
+            if mod == "os" {
+                if m == "pid" { return "ef_os_pid()" }
+                if m == "cwd" { return "ef_os_cwd()" }
+                if m == "chdir" { return "ef_os_chdir(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "cpus" { return "ef_os_cpus()" }
+                if m == "self_bundle" { return "ef_os_self_bundle()" }
+                if m == "create_bundle" { return "ef_os_create_bundle(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "exec_bc" { return "ef_bc_exec(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "cache" {
+                if m == "set" {
+                    if len(e.args) == 2 { return "ef_cache_set(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", ev_int(0))" }
+                    return "ef_cache_set(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")"
+                }
+                if m == "get" { return "ef_cache_get(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "has" { return "ef_cache_has(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "del" { return "ef_cache_del(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "clear" { return "ef_cache_clear()" }
+            }
+            if mod == "queue" {
+                if m == "push" { return "ef_queue_push(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "pop" { return "ef_queue_pop(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "len" { return "ef_queue_len(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "clear" { return "ef_queue_clear(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "kv" {
+                if m == "open" { return "ef_kv_open(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "set" { return "ef_kv_set(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")" }
+                if m == "get" {
+                    if len(e.args) == 2 { return "ef_kv_get(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", ev_nil())" }
+                    return "ef_kv_get(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")"
+                }
+                if m == "del" { return "ef_kv_del(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "keys" { return "ef_kv_keys(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "tcp" {
+                if m == "listen" { return "ef_tcp_listen(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "accept" { return "ef_tcp_accept(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "connect" { return "ef_tcp_connect(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "send" { return "ef_tcp_send(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "recv" {
+                    if len(e.args) == 1 { return "ef_tcp_recv(" + emit_expr(e.args[0], ctx) + ", ev_int(4096))" }
+                    return "ef_tcp_recv(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")"
+                }
+                if m == "close" { return "ef_tcp_close(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "sync" {
+                if m == "lock" {
+                    if len(e.args) == 0 { return "ef_sync_lock(ev_lit(\"\"))" }
+                    return "ef_sync_lock(" + emit_expr(e.args[0], ctx) + ")"
+                }
+                if m == "unlock" {
+                    if len(e.args) == 0 { return "ef_sync_unlock(ev_lit(\"\"))" }
+                    return "ef_sync_unlock(" + emit_expr(e.args[0], ctx) + ")"
+                }
+            }
+            if mod == "rand" {
+                if m == "int" { return "ef_rand_int(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "float" { return "ef_rand_float()" }
+                if m == "bytes" { return "ef_rand_bytes(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "hex" { return "ef_rand_hex(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "choice" { return "ef_rand_choice(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "fmt" {
+                if m == "num" { return "ef_fmt_num(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "bytes" { return "ef_fmt_bytes(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "pad_left" {
+                    if len(e.args) == 2 { return "ef_fmt_pad_left(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", ev_lit(\" \"))" }
+                    return "ef_fmt_pad_left(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")"
+                }
+                if m == "pad_right" {
+                    if len(e.args) == 2 { return "ef_fmt_pad_right(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", ev_lit(\" \"))" }
+                    return "ef_fmt_pad_right(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")"
+                }
+            }
+            if mod == "ini" {
+                if m == "parse" { return "ef_fn_std_ini_parse(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "stringify" { return "ef_fn_std_ini_stringify(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "query" {
+                if m == "parse" { return "ef_fn_std_query_parse(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "encode" { return "ef_fn_std_query_encode(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "toml" {
+                if m == "parse" { return "ef_fn_std_toml_parse(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "tmpl" {
+                if m == "render" { return "ef_fn_std_tmpl_render(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+            }
+            if mod == "valid" {
+                if m == "email" { return "ef_fn_std_valid_email(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "url" { return "ef_fn_std_valid_url(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "int_str" { return "ef_fn_std_valid_int_str(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "uuid" { return "ef_fn_std_valid_uuid(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "ip" { return "ef_fn_std_valid_ip(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "args" {
+                if m == "parse" {
+                    if len(e.args) == 0 { return "ef_fn_std_args_parse(ef_sys_args())" }
+                    return "ef_fn_std_args_parse(" + emit_expr(e.args[0], ctx) + ")"
+                }
+            }
+            if mod == "stats" {
+                if m == "mean" { return "ef_fn_std_stats_mean(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "median" { return "ef_fn_std_stats_median(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "min" { return "ef_list_min(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "max" { return "ef_list_max(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "sum" { return "ef_list_sum(" + emit_expr(e.args[0], ctx) + ")" }
+            }
+            if mod == "diff" {
+                if m == "lines" { return "ef_fn_std_diff_lines(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "changed" { return "ef_fn_std_diff_changed(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+            }
+            if mod == "table" {
+                if m == "render" { return "ef_fn_std_table_render(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+            }
+            if mod == "router" {
+                if m == "match" { return "ef_fn_std_router_match(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+            }
+            if mod == "task" {
+                if m == "spawn" { return "ef_task_spawn(ef_fn_" + e.args[0].name + ")" }
+                if m == "wait_all" { return "ef_task_wait_all()" }
+            }
+            if mod == "host" {
+                if m == "call" {
+                    harg = len(e.args) >= 2 ? emit_expr(e.args[1], ctx) : "ev_nil()"
+                    return "ef_host_call(" + emit_expr(e.args[0], ctx) + ", " + harg + ")"
+                }
+            }
+            if ctx.aliases.has(mod) {
+                acargs = []
+                for a in e.args { acargs.push(emit_expr(a, ctx)) }
+                afn = "__mod_" + mod + "__" + m
+                if ctx.fn_defs.has(afn) {
+                    afd = ctx.fn_defs[afn]
+                    ad = len(acargs)
+                    defs = afd.has("defaults") ? afd.defaults : []
+                    while ad < len(afd.params) {
+                        if ad < len(defs) and defs[ad] != nil { acargs.push(emit_expr(defs[ad], ctx)) } else { acargs.push("ev_nil()") }
+                        ad += 1
+                    }
+                }
+                return "ef_fn_" + afn + "(" + acargs.join(", ") + ")"
+            }
+        }
+
+        o = emit_expr(obj, ctx)
+        if m == "push" { return "ef_list_push(" + o + ", " + emit_expr(e.args[0], ctx) + ")" }
+        if m == "pop" { return "ef_list_pop(" + o + ")" }
+        if m == "has" { return "ef_map_has(" + o + ", " + emit_expr(e.args[0], ctx) + ")" }
+        if m == "delete" { return "ef_map_delete(" + o + ", " + emit_expr(e.args[0], ctx) + ")" }
+        if m == "keys" { return "ef_map_keys(" + o + ")" }
+        if m == "values" { return "ef_map_values(" + o + ")" }
+        if m == "clear" { return "ef_map_clear(" + o + ")" }
+        if m == "sum" { return "ef_list_sum(" + o + ")" }
+        if m == "min" { return "ef_list_min(" + o + ")" }
+        if m == "max" { return "ef_list_max(" + o + ")" }
+        if m == "sort" { return "ef_list_sort(" + o + ")" }
+        if m == "first" { return "ef_list_first(" + o + ")" }
+        if m == "last" { return "ef_list_last(" + o + ")" }
+        if m == "reverse" { return "ef_list_reverse(" + o + ")" }
+        if m == "slice" {
+            return "((" + o + ").kind == EK_LIST ? ef_list_slice(" + o + ", " + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ") : ef_str_slice(" + o + ", " + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + "))"
+        }
+        if m == "contains" {
+            return "((" + o + ").kind == EK_LIST ? ef_list_contains(" + o + ", " + emit_expr(e.args[0], ctx) + ") : ef_str_contains(" + o + ", " + emit_expr(e.args[0], ctx) + "))"
+        }
+        if m == "index_of" { return "ef_str_index_of(" + o + ", " + emit_expr(e.args[0], ctx) + ")" }
+        if m == "chars" { return "ef_str_chars(" + o + ")" }
+        if m == "starts_with" { return "ef_str_starts_with(" + o + ", " + emit_expr(e.args[0], ctx) + ")" }
+        if m == "ends_with" { return "ef_str_ends_with(" + o + ", " + emit_expr(e.args[0], ctx) + ")" }
+        if m == "upper" { return "ef_str_upper(" + o + ")" }
+        if m == "lower" { return "ef_str_lower(" + o + ")" }
+        if m == "trim" { return "ef_str_trim(" + o + ")" }
+        if m == "split" { return "ef_str_split(" + o + ", " + emit_expr(e.args[0], ctx) + ")" }
+        if m == "replace" { return "ef_str_replace(" + o + ", " + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+        if m == "join" { return "ef_list_join(" + o + ", " + emit_expr(e.args[0], ctx) + ")" }
+        # Check impl struct methods & map-stored closures!
+        ov = "ef_mo" + str(ctx.tmp)
+        ctx.tmp += 1
+        mcargs = []
+        for a in e.args { mcargs.push(emit_expr(a, ctx)) }
+        arr_expr = len(mcargs) > 0 ? "(EVal[]){" + mcargs.join(", ") + "}, " + str(len(mcargs)) : "NULL, 0"
+        if ctx.impls.has(m) {
+            code = '({ EVal ' + ov + ' = ' + o + '; EVal _mt = (' + ov + '.kind == EK_MAP) ? ef_map_get(' + ov + ', "_type") : ev_nil(); EVal _mr = ev_nil(); '
+            ii = 0
+            for ent in ctx.impls[m] {
+                icargs = [ov]
+                for a in mcargs { icargs.push(a) }
+                if ctx.fn_defs.has(ent.fn_name) {
+                    ifd = ctx.fn_defs[ent.fn_name]
+                    id = len(icargs)
+                    defs = ifd.has("defaults") ? ifd.defaults : []
+                    while id < len(ifd.params) {
+                        if id < len(defs) and defs[id] != nil { icargs.push(emit_expr(defs[id], ctx)) } else { icargs.push("ev_nil()") }
+                        id += 1
+                    }
+                }
+                cond = 'ef_is_str(_mt) && strcmp(_mt.s, "' + ent.target + '") == 0'
+                if ii > 0 { code += ' else if (' + cond + ') { _mr = ef_fn_' + ent.fn_name + '(' + icargs.join(", ") + '); }' } else { code += ' if (' + cond + ') { _mr = ef_fn_' + ent.fn_name + '(' + icargs.join(", ") + '); }' }
+                ii += 1
+            }
+            code += ' else { _mr = ef_call_val(ef_map_get(' + ov + ', "' + m + '"), ' + arr_expr + '); } _mr; })'
+            return code
+        }
+        return '({ EVal ' + ov + ' = ' + o + '; ef_call_val(ef_map_get(' + ov + ', "' + m + '"), ' + arr_expr + '); })'
+    }
+
+    # Direct or indirect function / closure calls
+    if e.callee.kind == "Ident" {
+        fname = e.callee.name
+        if fname == "print" {
+            code = '({ '
+            idx = 0
+            while idx < len(e.args) {
+                if idx > 0 { code += "putchar(' '); " }
+                t = "ef_p" + str(ctx.tmp)
+                ctx.tmp += 1
+                code += "char* " + t + " = ef_to_cstr(" + emit_expr(e.args[idx], ctx) + "); fputs(" + t + ", stdout); free(" + t + "); "
+                idx += 1
+            }
+            code += "putchar('\\n'); ev_nil(); })"
+            return code
+        }
+        if fname == "str" { return "ef_str(" + emit_expr(e.args[0], ctx) + ")" }
+        if fname == "int" { return "ef_int_conv(" + emit_expr(e.args[0], ctx) + ")" }
+        if fname == "float" { return "ef_float_conv(" + emit_expr(e.args[0], ctx) + ")" }
+        if fname == "len" { return "ef_len(" + emit_expr(e.args[0], ctx) + ")" }
+        if fname == "ord" { return "ef_ord(" + emit_expr(e.args[0], ctx) + ")" }
+        if fname == "chr" { return "ef_chr(" + emit_expr(e.args[0], ctx) + ")" }
+        if fname == "assert" {
+            if len(e.args) == 1 { return "ef_assert(" + emit_expr(e.args[0], ctx) + ", ev_str(\"assertion failed\"))" }
+            return "ef_assert(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")"
+        }
+
+        cargs = []
+        for a in e.args {
+            cargs.push(emit_expr(a, ctx))
+        }
+        if ctx.fn_defs.has(fname) and not ctx.cur_scope.has(fname) {
+            fd = ctx.fn_defs[fname]
+            di = len(cargs)
+            defs = fd.has("defaults") ? fd.defaults : []
+            while di < len(fd.params) {
+                if di < len(defs) and defs[di] != nil { cargs.push(emit_expr(defs[di], ctx)) } else { cargs.push("ev_nil()") }
+                di += 1
+            }
+            return "ef_fn_" + fname + "(" + cargs.join(", ") + ")"
+        }
+        arr_e = len(cargs) > 0 ? "(EVal[]){" + cargs.join(", ") + "}, " + str(len(cargs)) : "NULL, 0"
+        return "ef_call_val(v_" + fname + ", " + arr_e + ")"
+    }
+    icargs = []
+    for a in e.args { icargs.push(emit_expr(a, ctx)) }
+    iarr = len(icargs) > 0 ? "(EVal[]){" + icargs.join(", ") + "}, " + str(len(icargs)) : "NULL, 0"
+    return "ef_call_val(" + emit_expr(e.callee, ctx) + ", " + iarr + ")"
+}
+
+fn expr_can_alloc(e) -> bool {
+    if e == nil { return false }
+    k = e.kind
+    if k == "Map" or k == "List" or k == "Str" or k == "Lambda" or k == "Call" or k == "MethodBlock" { return true }
+    if k == "Unary" { return expr_can_alloc(e.right) }
+    if k == "Binary" { return expr_can_alloc(e.left) or expr_can_alloc(e.right) }
+    if k == "Ternary" { return expr_can_alloc(e.cond) or expr_can_alloc(e.then) or expr_can_alloc(e["else"]) }
+    if k == "Index" { return expr_can_alloc(e.left) or expr_can_alloc(e.index) }
+    if k == "Member" { return expr_can_alloc(e.object) }
+    return false
+}
+
+fn stmts_can_alloc(stmts: list) -> bool {
+    for s in stmts {
+        k = s.kind
+        if k == "Assign" { if expr_can_alloc(s.value) { return true } } else if k == "TargetAssign" { if expr_can_alloc(s.target) or expr_can_alloc(s.value) { return true } } else if k == "DestructAssign" { return true } else if k == "If" { if expr_can_alloc(s.cond) or stmts_can_alloc(s.then) or (s["else"] != nil and stmts_can_alloc(s["else"])) { return true } } else if k == "Match" { return true } else if k == "While" or k == "For" { if stmts_can_alloc(s.body) { return true } } else if k == "TryCatch" { return true } else if k == "ExprStmt" { if expr_can_alloc(s.expr) { return true } }
+    }
+    return false
+}
+
+fn is_pure_int_expr(e, locals, fn_name: str, np: int) -> bool {
+    if e == nil { return false }
+    k = e.kind
+    if k == "Int" { return true }
+    if k == "Ident" { return locals.has(e.name) }
+    if k == "Unary" { return (e.op == "-" or e.op == "not") and is_pure_int_expr(e.right, locals, fn_name, np) }
+    if k == "Binary" {
+        op = e.op
+        if op == "/" { return false }
+        return is_pure_int_expr(e.left, locals, fn_name, np) and is_pure_int_expr(e.right, locals, fn_name, np)
+    }
+    if k == "Ternary" {
+        return is_pure_int_expr(e.cond, locals, fn_name, np) and is_pure_int_expr(e.then, locals, fn_name, np) and is_pure_int_expr(e["else"], locals, fn_name, np)
+    }
+    if k == "Call" and e.callee.kind == "Ident" and e.callee.name == fn_name and len(e.args) == np {
+        for a in e.args { if not is_pure_int_expr(a, locals, fn_name, np) { return false } }
+        return true
+    }
+    return false
+}
+
+fn is_pure_int_stmts(stmts: list, locals, fn_name: str, np: int) -> bool {
+    for s in stmts {
+        k = s.kind
+        if k == "Assign" {
+            if s.op != "=" and s.op != "+=" and s.op != "-=" and s.op != "*=" { return false }
+            if not locals.has(s.name) { return false }
+            if not is_pure_int_expr(s.value, locals, fn_name, np) { return false }
+        } else if k == "If" {
+            if not is_pure_int_expr(s.cond, locals, fn_name, np) { return false }
+            if not is_pure_int_stmts(s.then, locals, fn_name, np) { return false }
+            if s["else"] != nil and not is_pure_int_stmts(s["else"], locals, fn_name, np) { return false }
+        } else if k == "While" {
+            if not is_pure_int_expr(s.cond, locals, fn_name, np) { return false }
+            if not is_pure_int_stmts(s.body, locals, fn_name, np) { return false }
+        } else if k == "Return" {
+            if s.value == nil or not is_pure_int_expr(s.value, locals, fn_name, np) { return false }
+        } else if k == "Break" or k == "Continue" {
+            # ok
+        } else {
+            return false
+        }
+    }
+    return true
+}
+
+fn emit_int_expr(e, fn_name: str) -> str {
+    k = e.kind
+    if k == "Int" { return str(e.val) + "LL" }
+    if k == "Ident" { return "iv_" + e.name }
+    if k == "Unary" {
+        r = emit_int_expr(e.right, fn_name)
+        if e.op == "-" { return "(-(" + r + "))" }
+        return "(!(" + r + "))"
+    }
+    if k == "Binary" {
+        l = emit_int_expr(e.left, fn_name)
+        r = emit_int_expr(e.right, fn_name)
+        op = e.op
+        if op == "//" { return "((" + l + ") / (" + r + "))" }
+        if op == "and" { return "((" + l + ") && (" + r + "))" }
+        if op == "or" { return "((" + l + ") || (" + r + "))" }
+        return "((" + l + ") " + op + " (" + r + "))"
+    }
+    if k == "Ternary" {
+        return "((" + emit_int_expr(e.cond, fn_name) + ") ? (" + emit_int_expr(e.then, fn_name) + ") : (" + emit_int_expr(e["else"], fn_name) + "))"
+    }
+    if k == "Call" and e.callee.kind == "Ident" and e.callee.name == fn_name {
+        iargs = []
+        for a in e.args { iargs.push(emit_int_expr(a, fn_name)) }
+        iargs.push("_d + 1")
+        return "ef_ifn_" + fn_name + "(" + iargs.join(", ") + ")"
+    }
+    return "0LL"
+}
+
+fn emit_int_stmts(stmts: list, fn_name: str, out: list) {
+    for s in stmts {
+        k = s.kind
+        if k == "Assign" {
+            out.push("  iv_" + s.name + " " + s.op + " " + emit_int_expr(s.value, fn_name) + ";")
+        } else if k == "If" {
+            out.push("  if (" + emit_int_expr(s.cond, fn_name) + ") {")
+            emit_int_stmts(s.then, fn_name, out)
+            if s["else"] != nil {
+                out.push("  } else {")
+                emit_int_stmts(s["else"], fn_name, out)
+            }
+            out.push("  }")
+        } else if k == "While" {
+            out.push("  while (" + emit_int_expr(s.cond, fn_name) + ") {")
+            emit_int_stmts(s.body, fn_name, out)
+            out.push("  }")
+        } else if k == "Break" {
+            out.push("  break;")
+        } else if k == "Continue" {
+            out.push("  continue;")
+        } else if k == "Return" {
+            out.push("  return " + emit_int_expr(s.value, fn_name) + ";")
+        }
+    }
+}
+
+fn emit_stmts(stmts: list, ctx, out: list) {
+    for s in stmts {
+        emit_stmt(s, ctx, out)
+    }
+}
+
+fn emit_stmt(s, ctx, out: list) {
+    k = s.kind
+    if k == "Assign" {
+        if s.is_const {
+            ctx.consts[s.name] = true
+        } else if ctx.consts.has(s.name) {
+            throw "cannot reassign constant '" + s.name + "'"
+        }
+        # Auto-optimize `s = s + expr` into in-place `ef_add_assign(&v_s, expr)` (O(1) SDS!)
+        if s.op == "=" and s.value.kind == "Binary" and s.value.op == "+" and s.value.left.kind == "Ident" and s.value.left.name == s.name {
+            out.push("  ef_add_assign(&v_" + s.name + ", " + emit_expr(s.value.right, ctx) + ");")
+            return
+        }
+        v = emit_expr(s.value, ctx)
+        if s.op == "=" {
+            out.push("  v_" + s.name + " = " + v + ";")
+        } else if s.op == "+=" {
+            out.push("  ef_add_assign(&v_" + s.name + ", " + v + ");")
+        } else if s.op == "-=" {
+            out.push("  v_" + s.name + " = ef_sub(v_" + s.name + ", " + v + ");")
+        } else if s.op == "*=" {
+            out.push("  v_" + s.name + " = ef_mul(v_" + s.name + ", " + v + ");")
+        } else if s.op == "/=" {
+            out.push("  v_" + s.name + " = ef_div(v_" + s.name + ", " + v + ");")
+        }
+        return
+    }
+    if k == "DestructAssign" {
+        dv = "ef_da" + str(ctx.tmp)
+        ctx.tmp += 1
+        out.push("  { EVal " + dv + " = " + emit_expr(s.value, ctx) + ";")
+        di = 0
+        while di < len(s.names) {
+            out.push("    v_" + s.names[di] + " = ef_index_get(" + dv + ", ev_int(" + str(di) + "));")
+            di += 1
+        }
+        out.push("  }")
+        return
+    }
+    if k == "Match" {
+        ms = "ef_ms" + str(ctx.tmp)
+        ctx.tmp += 1
+        out.push("  { EVal " + ms + " = " + emit_expr(s.expr, ctx) + ";")
+        ai = 0
+        for arm in s.arms {
+            if len(arm.pats) == 0 {
+                if ai > 0 { out.push("    } else {") } else { out.push("    {") }
+            } else {
+                conds = []
+                for pat in arm.pats { conds.push("ef_eq(" + ms + ", " + emit_expr(pat, ctx) + ").b") }
+                if ai > 0 { out.push("    } else if (" + conds.join(" || ") + ") {") } else { out.push("    if (" + conds.join(" || ") + ") {") }
+            }
+            emit_stmts(arm.body, ctx, out)
+            ai += 1
+        }
+        if ai > 0 { out.push("    }") }
+        out.push("  }")
+        return
+    }
+    if k == "TargetAssign" {
+        v = emit_expr(s.value, ctx)
+        tgt = s.target
+        if tgt.kind == "Index" {
+            if s.op == "=" {
+                out.push("  ef_index_set(" + emit_expr(tgt.left, ctx) + ", " + emit_expr(tgt.index, ctx) + ", " + v + ");")
+            } else {
+                al = "ef_ial" + str(ctx.tmp)
+                ai = "ef_iai" + str(ctx.tmp)
+                ctx.tmp += 1
+                opfn = s.op == "+=" ? "ef_add" : (s.op == "-=" ? "ef_sub" : (s.op == "*=" ? "ef_mul" : "ef_div"))
+                out.push("  { EVal " + al + " = " + emit_expr(tgt.left, ctx) + "; EVal " + ai + " = " + emit_expr(tgt.index, ctx) + "; ef_index_set(" + al + ", " + ai + ", " + opfn + "(ef_index_get(" + al + ", " + ai + "), " + v + ")); }")
+            }
+            return
+        }
+        if tgt.kind == "Member" {
+            o = emit_expr(tgt.object, ctx)
+            if s.op == "+=" {
+                out.push("  ef_map_set(" + o + ", \"" + tgt.prop + "\", ef_add(ef_map_get(" + o + ", \"" + tgt.prop + "\"), " + v + "));")
+            } else if s.op == "-=" {
+                out.push("  ef_map_set(" + o + ", \"" + tgt.prop + "\", ef_sub(ef_map_get(" + o + ", \"" + tgt.prop + "\"), " + v + "));")
+            } else {
+                out.push("  ef_map_set(" + o + ", \"" + tgt.prop + "\", " + v + ");")
+            }
+            return
+        }
+        throw "Compiler error: invalid assignment target"
+    }
+    if k == "If" {
+        out.push('  if (ef_truthy(' + emit_expr(s.cond, ctx) + ')) {')
+        emit_stmts(s.then, ctx, out)
+        if s["else"] != nil {
+            out.push('  } else {')
+            emit_stmts(s["else"], ctx, out)
+        }
+        out.push('  }')
+        return
+    }
+    if k == "While" {
+        out.push('  while (ef_truthy(' + emit_expr(s.cond, ctx) + ')) {')
+        emit_stmts(s.body, ctx, out)
+        if stmts_can_alloc(s.body) { out.push('    ef_gc_maybe();') }
+        out.push('  }')
+        return
+    }
+    if k == "For" {
+        can_alloc = stmts_can_alloc(s.body)
+        if s.iterable.kind == "Range" {
+            iv = "ef_ri" + str(ctx.tmp)
+            en = "ef_re" + str(ctx.tmp)
+            ctx.tmp += 1
+            cmp_op = "<="
+            if s.iterable.excl { cmp_op = "<" }
+            out.push('  for (int64_t ' + iv + ' = ef_as_int(' + emit_expr(s.iterable.start, ctx) + '), ' + en + ' = ef_as_int(' + emit_expr(s.iterable.end, ctx) + '); ' + iv + ' ' + cmp_op + ' ' + en + '; ' + iv + '++) {')
+            out.push("    v_" + s.iter + " = ev_int(" + iv + ");")
+            emit_stmts(s.body, ctx, out)
+            if can_alloc { out.push("    ef_gc_maybe();") }
+            out.push('  }')
+            return
+        }
+        lv = "ef_fl" + str(ctx.tmp)
+        iv = "ef_fi" + str(ctx.tmp)
+        ctx.tmp += 1
+        it2 = s.has("iter2") ? s.iter2 : ""
+        if it2 != "" {
+            out.push('  { EVal ' + lv + ' = ' + emit_expr(s.iterable, ctx) + ';')
+            out.push('    if (' + lv + '.kind == EK_MAP) {')
+            out.push('      for (int ' + iv + ' = 0; ' + iv + ' < ' + lv + '.m->len; ' + iv + '++) {')
+            out.push('        if (' + lv + '.m->entries[' + iv + '].deleted) continue;')
+            out.push('        v_' + s.iter + ' = ev_str(' + lv + '.m->entries[' + iv + '].key);')
+            out.push('        v_' + it2 + ' = ' + lv + '.m->entries[' + iv + '].val;')
+            emit_stmts(s.body, ctx, out)
+            if can_alloc { out.push("        ef_gc_maybe();") }
+            out.push('      }')
+            out.push('    } else if (' + lv + '.kind == EK_LIST) {')
+            out.push('      for (int ' + iv + ' = 0; ' + iv + ' < ' + lv + '.l->len; ' + iv + '++) {')
+            out.push('        v_' + s.iter + ' = ev_int(' + iv + ');')
+            out.push('        v_' + it2 + ' = ' + lv + '.l->items[' + iv + '];')
+            emit_stmts(s.body, ctx, out)
+            if can_alloc { out.push("        ef_gc_maybe();") }
+            out.push('      }')
+            out.push('    } }')
+            return
+        }
+        out.push('  { EVal ' + lv + ' = ' + emit_expr(s.iterable, ctx) + ';')
+        out.push('    for (int ' + iv + ' = 0; ' + iv + ' < ' + lv + '.l->len; ' + iv + '++) {')
+        out.push("      v_" + s.iter + " = " + lv + ".l->items[" + iv + "];")
+        emit_stmts(s.body, ctx, out)
+        if can_alloc { out.push("      ef_gc_maybe();") }
+        out.push('    } }')
+        return
+    }
+    if k == "Break" {
+        out.push("  break;")
+        return
+    }
+    if k == "Continue" {
+        out.push("  continue;")
+        return
+    }
+    if k == "Return" {
+        if s.value == nil {
+            out.push("  ef_bt_pop(); ef_leave_fn(); return ev_nil();")
+        } else {
+            out.push('  { EVal _ef_rv = ' + emit_expr(s.value, ctx) + '; ef_bt_pop(); ef_leave_fn(); return _ef_rv; }')
+        }
+        return
+    }
+    if k == "Throw" {
+        out.push("  ef_throw_msg(ef_to_cstr(" + emit_expr(s.value, ctx) + "));")
+        return
+    }
+    if k == "TryCatch" {
+        out.push('  if (g_jmp_top >= 64) ef_throw_msg("try/catch nesting limit exceeded");')
+        tseen = {}
+        tvars = []
+        collect_assigned(s["try"], tseen, tvars)
+        collect_assigned(s["catch"], tseen, tvars)
+        for sv in tvars { if ctx.cur_scope.has(sv) { out.push('  __asm__ __volatile__("" : "+m"(v_' + sv + ') : : "memory");') } }
+        out.push('  if (setjmp(g_jmp[g_jmp_top++]) == 0) {')
+        emit_stmts(s["try"], ctx, out)
+        out.push("    g_jmp_top--;")
+        out.push('  } else {')
+        for sv in tvars { if ctx.cur_scope.has(sv) { out.push('    __asm__ __volatile__("" : "+m"(v_' + sv + ') : : "memory");') } }
+        if s["var"] != "" {
+            out.push("    v_" + s["var"] + " = ev_str(g_err);")
+        }
+        emit_stmts(s["catch"], ctx, out)
+        out.push('  }')
+        return
+    }
+    if k == "ExprStmt" {
+        if s.expr.kind == "MethodBlock" and s.expr.method == "times" {
+            iv = "ef_ti" + str(ctx.tmp)
+            tn = "ef_tn" + str(ctx.tmp)
+            ctx.tmp += 1
+            out.push('  for (int64_t ' + iv + ' = 0, ' + tn + ' = ef_as_int(' + emit_expr(s.expr.object, ctx) + '); ' + iv + ' < ' + tn + '; ' + iv + '++) {')
+            if s.expr.param != "" {
+                out.push("    v_" + s.expr.param + " = ev_int(" + iv + ");")
+            }
+            emit_stmts(s.expr.body, ctx, out)
+            if stmts_can_alloc(s.expr.body) { out.push("    ef_gc_maybe();") }
+            out.push('  }')
+            return
+        }
+        out.push("  (void)" + emit_expr(s.expr, ctx) + ";")
+        return
+    }
+}
+
+fn load_and_merge(path: str, loaded, fns: list, top_stmts: list, impls, aliases, prefix: str) {
+    load_key = prefix + "::" + path
+    if loaded.has(load_key) {
+        return
+    }
+    loaded[load_key] = true
+    src = fs.read(path)
+    toks = tokenize(src)
+    prog = parse(toks)
+    base = dir_of(path)
+
+    for s in prog.stmts {
+        if s.kind == "Import" {
+            al = s.has("alias") ? s.alias : ""
+            if al != "" {
+                aliases[al] = true
+                load_and_merge(join_path(base, s.path), loaded, fns, top_stmts, impls, aliases, "__mod_" + al + "__")
+            } else {
+                load_and_merge(join_path(base, s.path), loaded, fns, top_stmts, impls, aliases, prefix)
+            }
+        } else if s.kind == "FnDef" {
+            if prefix != "" { s.name = prefix + s.name }
+            fns.push(s)
+        } else if s.kind == "Struct" {
+            pairs = [{"key": {"kind": "Str", "val": "_type", "raw": true}, "val": {"kind": "Str", "val": s.name, "raw": true}}]
+            for fld in s.fields {
+                pairs.push({"key": {"kind": "Str", "val": fld, "raw": true}, "val": {"kind": "Ident", "name": fld}})
+            }
+            sname = prefix != "" ? prefix + s.name : s.name
+            fns.push({"kind": "FnDef", "name": sname, "params": s.fields, "param_types": [], "defaults": [], "ret_type": "", "body": [{"kind": "Return", "value": {"kind": "Map", "pairs": pairs}}]})
+        } else if s.kind == "Impl" {
+            for m in s.methods {
+                mfn_name = "__impl_" + s.target + "__" + m.name
+                if not impls.has(m.name) { impls[m.name] = [] }
+                impls[m.name].push({"target": s.target, "fn_name": mfn_name})
+                m.name = mfn_name
+                fns.push(m)
+            }
+        } else {
+            top_stmts.push(s)
+        }
+    }
+}
+
+fn bundle_flatten(entry_path: str, visited) -> str {
+    if visited.has(entry_path) { return "" }
+    visited[entry_path] = true
+    src = fs.read(entry_path)
+    base = dir_of(entry_path)
+    out = []
+    lines = text.lines(src)
+    for ln in lines {
+        tr = ln.trim()
+        if tr.starts_with("import ") and not tr.contains(" as ") and (tr.ends_with("\"") or tr.ends_with("'")) {
+            q = tr.ends_with("\"") ? "\"" : "'"
+            q1 = tr.index_of(q)
+            if q1 >= 0 and q1 < tr.len - 1 {
+                imp = tr.slice(q1 + 1, tr.len - 1)
+                sub = bundle_flatten(join_path(base, imp), visited)
+                if sub != "" { out.push(sub) }
+                continue
+            }
+        }
+        out.push(ln)
+    }
+    return out.join("\n")
+}
+
+fn collect_assigned(stmts: list, seen, out: list) {
+    for s in stmts {
+        k = s.kind
+        if k == "Assign" {
+            if not seen.has(s.name) { seen[s.name] = true; out.push(s.name) }
+        } else if k == "If" {
+            collect_assigned(s.then, seen, out)
+            if s["else"] != nil { collect_assigned(s["else"], seen, out) }
+        } else if k == "While" or k == "For" {
+            collect_assigned(s.body, seen, out)
+        } else if k == "TryCatch" {
+            collect_assigned(s["try"], seen, out)
+            collect_assigned(s["catch"], seen, out)
+        } else if k == "Match" {
+            for arm in s.arms { collect_assigned(arm.body, seen, out) }
+        }
+    }
+}
+
+fn stmts_has_try(stmts: list) -> bool {
+    for s in stmts {
+        k = s.kind
+        if k == "TryCatch" { return true }
+        if k == "If" and (stmts_has_try(s.then) or (s["else"] != nil and stmts_has_try(s["else"]))) { return true }
+        if (k == "While" or k == "For") and stmts_has_try(s.body) { return true }
+        if k == "Match" { for arm in s.arms { if stmts_has_try(arm.body) { return true } } }
+    }
+    return false
+}
+
+fn compile_file(entry_path: str) -> str {
+    loaded = {}
+    fns = []
+    top_stmts = []
+    impls = {}
+    aliases = {}
+    load_and_merge(entry_path, loaded, fns, top_stmts, impls, aliases, "")
+
+    # Auto-inject 100% pure EftuScript stdlib modules if referenced in entry OR any imported file
+    has_std = false
+    for f in fns { if f.name == "std_ini_parse" { has_std = true } }
+    if not has_std {
+        esrc = bundle_flatten(entry_path, {})
+        if esrc.contains("ini.") or esrc.contains("query.") or esrc.contains("toml.") or esrc.contains("tmpl.") or esrc.contains("valid.") or esrc.contains("args.") or esrc.contains("stats.") or esrc.contains("diff.") or esrc.contains("table.") or esrc.contains("router.") {
+            sprog = parse(tokenize(std_pure_source()))
+            for sf in sprog.stmts {
+                if sf.kind == "FnDef" { fns.push(sf) }
+            }
+        }
+    }
+
+    fn_defs = {}
+    for f in fns { fn_defs[f.name] = f }
+    ctx = {"tmp": 0, "consts": {}, "fn_defs": fn_defs, "impls": impls, "aliases": aliases, "cur_scope": {}, "lam_fwd": [], "lam_defs": [], "wrapped": {}}
+
+    # 0. Promote top-level variables to static globals when functions or try/catch exist (setjmp safety!)
+    mseen = {}
+    mlocals = []
+    collect_vars(top_stmts, mseen, mlocals)
+    use_globals = len(fns) > 0 or stmts_has_try(top_stmts)
+
+    # Generate functions & main into buffers first so lambdas/wrappers can be hoisted!
+    int_fn_code = []
+    fn_code = []
+    for f in fns {
+        ps = []
+        seen = {}
+        for pname in f.params {
+            ps.push("EVal v_" + pname)
+            seen[pname] = true
+        }
+        locals = []
+        collect_vars(f.body, seen, locals)
+        # Check if function qualifies for unboxed C int64_t fast-path (C/C++-identical recursion speed!)
+        has_defs = false
+        if f.has("defaults") {
+            for df in f.defaults { if df != nil { has_defs = true } }
+        }
+        is_pure_int = len(f.params) >= 1 and not has_defs and is_pure_int_stmts(f.body, seen, f.name, len(f.params))
+        if is_pure_int {
+            ips = []
+            for pname in f.params { ips.push("int64_t iv_" + pname) }
+            ips.push("int _d")
+            int_fn_code.push("static int64_t ef_ifn_" + f.name + "(" + ips.join(", ") + ") {")
+            int_fn_code.push("  if (EF_UNLIKELY(_d > g_max_depth)) ef_throw_msg(\"stack overflow: max call depth exceeded\");")
+            for lv in locals { int_fn_code.push("  int64_t iv_" + lv + " = 0;") }
+            emit_int_stmts(f.body, f.name, int_fn_code)
+            int_fn_code.push("  return 0;")
+            int_fn_code.push("}")
+            int_fn_code.push("")
+        }
+        pstr = len(ps) > 0 ? ps.join(", ") : "void"
+        fn_code.push('static EVal ef_fn_' + f.name + '(' + pstr + ') {')
+        if is_pure_int {
+            checks = []
+            iargs = []
+            for pname in f.params {
+                checks.push("v_" + pname + ".kind == EK_INT")
+                iargs.push("v_" + pname + ".i")
+            }
+            iargs.push("g_call_depth + 1")
+            fn_code.push("  if (EF_LIKELY(" + checks.join(" && ") + ")) return ev_int(ef_ifn_" + f.name + "(" + iargs.join(", ") + "));")
+        }
+        fn_code.push('  ef_enter_fn(); ef_bt_push("' + f.name + '");')
+        for lv in locals {
+            fn_code.push("  EVal v_" + lv + " = ev_nil();")
+        }
+        cur_sc = {}
+        for sk in seen.keys() { cur_sc[sk] = true }
+        ctx.cur_scope = cur_sc
+        prev_consts = ctx.consts
+        ctx.consts = {}
+        emit_stmts(f.body, ctx, fn_code)
+        ctx.consts = prev_consts
+        fn_code.push("  ef_bt_pop(); ef_leave_fn(); return ev_nil();")
+        fn_code.push('}')
+        fn_code.push("")
+    }
+
+    main_code = []
+    main_code.push('int main(int argc, char** argv) {')
+    main_code.push("  g_stack_bottom = (void*)&argc;")
+    main_code.push("  g_argc = argc; g_argv = argv;")
+    main_code.push('  { const char* md = getenv("EFTU_MAX_DEPTH"); if (md && atoi(md) > 64) g_max_depth = atoi(md); }')
+    main_code.push("#ifndef _WIN32")
+    main_code.push("  signal(SIGPIPE, SIG_IGN);")
+    main_code.push("#endif")
+    m_sc = {}
+    for gv in mlocals {
+        m_sc[gv] = true
+        if use_globals {
+            main_code.push("  v_" + gv + " = ev_nil(); ef_gc_add_root(&v_" + gv + ");")
+        } else {
+            main_code.push("  EVal v_" + gv + " = ev_nil();")
+        }
+    }
+    ctx.cur_scope = m_sc
+    emit_stmts(top_stmts, ctx, main_code)
+    main_code.push("  return 0;")
+    main_code.push('}')
+
+    out = []
+    out.push(emit_runtime())
+    if use_globals {
+        for gv in mlocals { out.push("static EVal v_" + gv + ";") }
+        out.push("")
+    }
+    for f in fns {
+        ps = []
+        for pname in f.params { ps.push("EVal v_" + pname) }
+        pstr = len(ps) > 0 ? ps.join(", ") : "void"
+        out.push("static EVal ef_fn_" + f.name + "(" + pstr + ");")
+    }
+    out.push("")
+    for lf in ctx.lam_fwd { out.push(lf) }
+    for ld in ctx.lam_defs { out.push(ld) }
+    out.push("")
+    for il in int_fn_code { out.push(il) }
+    for fl in fn_code { out.push(fl) }
+    for ml in main_code { out.push(ml) }
+    return out.join("\n")
+}
+
+fn compile_lib(entry_path: str) {
+    loaded = {}
+    fns = []
+    top_stmts = []
+    impls = {}
+    aliases = {}
+    load_and_merge(entry_path, loaded, fns, top_stmts, impls, aliases, "")
+
+    fn_defs = {}
+    for f in fns { fn_defs[f.name] = f }
+    ctx = {"tmp": 0, "consts": {}, "fn_defs": fn_defs, "impls": impls, "aliases": aliases, "cur_scope": {}, "lam_fwd": [], "lam_defs": [], "wrapped": {}}
+
+    hdr = []
+    hdr.push("#ifndef EFTU_LIB_H")
+    hdr.push("#define EFTU_LIB_H")
+    hdr.push("#include <stdint.h>")
+    hdr.push("#include <stdbool.h>")
+    hdr.push("#ifdef __cplusplus")
+    hdr.push('extern "C" {')
+    hdr.push("#endif")
+    hdr.push("")
+    hdr.push("/* === EftuScript v1.0.0 Embedded Host API (C/C++/Game Engine Ready) === */")
+    hdr.push("typedef struct EftuVM EftuVM;")
+    hdr.push("typedef const char* (*EftuHostFn)(const char* arg_json);")
+    hdr.push("EftuVM*     eftu_vm_new(void);")
+    hdr.push("void        eftu_vm_free(EftuVM* vm);")
+    hdr.push("void        eftu_vm_set_int(EftuVM* vm, const char* key, int64_t val);")
+    hdr.push("void        eftu_vm_set_float(EftuVM* vm, const char* key, double val);")
+    hdr.push("void        eftu_vm_set_str(EftuVM* vm, const char* key, const char* val);")
+    hdr.push("int64_t     eftu_vm_get_int(EftuVM* vm, const char* key);")
+    hdr.push("double      eftu_vm_get_float(EftuVM* vm, const char* key);")
+    hdr.push("const char* eftu_vm_get_str(EftuVM* vm, const char* key);")
+    hdr.push("void        eftu_vm_register_fn(EftuVM* vm, const char* name, EftuHostFn cb);")
+    hdr.push("const char* eftu_vm_call_json(EftuVM* vm, const char* fn_name, const char* args_json);")
+    hdr.push("")
+    hdr.push("/* === Exported EftuScript Functions === */")
+
+    fn_code = []
+    exports = []
+    json_cases = []
+    for f in fns {
+        ps = []
+        seen = {}
+        for pname in f.params {
+            ps.push("EVal v_" + pname)
+            seen[pname] = true
+        }
+        pstr = len(ps) > 0 ? ps.join(", ") : "void"
+        fn_code.push('static EVal ef_fn_' + f.name + '(' + pstr + ') {')
+        fn_code.push('  ef_enter_fn(); ef_bt_push("' + f.name + '");')
+        locals = []
+        collect_vars(f.body, seen, locals)
+        for lv in locals { fn_code.push("  EVal v_" + lv + " = ev_nil();") }
+        cur_sc = {}
+        for sk in seen.keys() { cur_sc[sk] = true }
+        ctx.cur_scope = cur_sc
+        prev_consts = ctx.consts
+        ctx.consts = {}
+        emit_stmts(f.body, ctx, fn_code)
+        ctx.consts = prev_consts
+        fn_code.push("  ef_bt_pop(); ef_leave_fn(); return ev_nil();")
+        fn_code.push('}')
+        fn_code.push("")
+
+        # Skip internal __impl_/__mod_ names from public C ABI wrapper
+        if f.name.starts_with("__") { continue }
+
+        # Typed C ABI wrapper (supports str, int, bool, float/double!)
+        ptypes = f.has("param_types") ? f.param_types : []
+        rtype = f.has("ret_type") ? f.ret_type : ""
+        cps = []
+        cargs = []
+        pi = 0
+        while pi < len(f.params) {
+            pn = f.params[pi]
+            pt = pi < len(ptypes) ? ptypes[pi] : ""
+            if pt == "str" {
+                cps.push("const char* " + pn)
+                cargs.push("ev_str(" + pn + ")")
+            } else if pt == "bool" {
+                cps.push("bool " + pn)
+                cargs.push("ev_bool(" + pn + ")")
+            } else {
+                cps.push("double " + pn)
+                cargs.push(pt == "int" ? "ev_int((int64_t)" + pn + ")" : "ev_float(" + pn + ")")
+            }
+            pi += 1
+        }
+        cpstr = len(cps) > 0 ? cps.join(", ") : "void"
+        enter_lib = 'g_gc_threaded = 1; __atomic_fetch_add(&g_active_calls, 1, __ATOMIC_SEQ_CST); void* _psb = g_stack_bottom; if (!g_stack_bottom) g_stack_bottom = (void*)&_psb; '
+        leave_lib = ' ef_gc_maybe(); g_stack_bottom = _psb; __atomic_fetch_sub(&g_active_calls, 1, __ATOMIC_SEQ_CST); '
+        if rtype == "str" {
+            sig = "const char* eftu_" + f.name + "(" + cpstr + ")"
+            hdr.push(sig + ";")
+            exports.push(sig + ' { ' + enter_lib + 'EVal r = ef_fn_' + f.name + '(' + cargs.join(", ") + '); const char* _rs = ef_str(r).s;' + leave_lib + 'return _rs; }')
+        } else if rtype == "bool" {
+            sig = "bool eftu_" + f.name + "(" + cpstr + ")"
+            hdr.push(sig + ";")
+            exports.push(sig + ' { ' + enter_lib + 'EVal r = ef_fn_' + f.name + '(' + cargs.join(", ") + '); bool _rb = ef_truthy(r);' + leave_lib + 'return _rb; }')
+        } else {
+            sig = "double eftu_" + f.name + "(" + cpstr + ")"
+            hdr.push(sig + ";")
+            exports.push(sig + ' { ' + enter_lib + 'EVal r = ef_fn_' + f.name + '(' + cargs.join(", ") + '); double _rn = ef_num(r);' + leave_lib + 'return _rn; }')
+        }
+
+        # JSON-marshalled universal call dispatch (supports ANY types: str, int, float, list, map, struct!)
+        jargs = []
+        ji = 0
+        while ji < len(f.params) {
+            jargs.push("(" + str(ji) + " < _al.l->len ? _al.l->items[" + str(ji) + "] : ev_nil())")
+            ji += 1
+        }
+        json_cases.push('  if (strcmp(fn_name, "' + f.name + '") == 0) { EVal _r = ef_fn_' + f.name + '(' + jargs.join(", ") + '); _jres = ef_json_encode(_r).s; }')
+    }
+
+    vm_api = [
+        'typedef struct EftuVM { EVal globals; } EftuVM;',
+        'EftuVM* eftu_vm_new(void) { g_gc_threaded = 1; EftuVM* vm = (EftuVM*)calloc(1, sizeof(EftuVM)); vm->globals = ev_map(); ef_gc_add_root(&vm->globals); return vm; }',
+        'void eftu_vm_free(EftuVM* vm) { if (vm) free(vm); }',
+        'void eftu_vm_set_int(EftuVM* vm, const char* k, int64_t v) { if (vm) ef_map_set(vm->globals, k, ev_int(v)); }',
+        'void eftu_vm_set_float(EftuVM* vm, const char* k, double v) { if (vm) ef_map_set(vm->globals, k, ev_float(v)); }',
+        'void eftu_vm_set_str(EftuVM* vm, const char* k, const char* v) { if (vm) ef_map_set(vm->globals, k, ev_str(v)); }',
+        'int64_t eftu_vm_get_int(EftuVM* vm, const char* k) { return vm ? ef_int_conv(ef_map_get(vm->globals, k)).i : 0; }',
+        'double eftu_vm_get_float(EftuVM* vm, const char* k) { return vm ? ef_num(ef_map_get(vm->globals, k)) : 0.0; }',
+        'const char* eftu_vm_get_str(EftuVM* vm, const char* k) { return vm ? ef_str(ef_map_get(vm->globals, k)).s : ""; }',
+        'void eftu_vm_register_fn(EftuVM* vm, const char* name, EftuHostFn cb) { (void)vm; ef_host_register(name, cb); }',
+        'const char* eftu_vm_call_json(EftuVM* vm, const char* fn_name, const char* args_json) {',
+        '  (void)vm; g_gc_threaded = 1; __atomic_fetch_add(&g_active_calls, 1, __ATOMIC_SEQ_CST);',
+        '  void* _psb = g_stack_bottom; if (!g_stack_bottom) g_stack_bottom = (void*)&_psb;',
+        '  EVal _al = (args_json && args_json[0]) ? ef_json_decode(ev_str(args_json)) : ev_list();',
+        '  if (_al.kind != EK_LIST) { EVal _w = ev_list(); ef_list_push(_w, _al); _al = _w; }',
+        '  const char* _jres = "null";'
+    ]
+    for jc in json_cases { vm_api.push(jc) }
+    vm_api.push('  ef_gc_maybe(); g_stack_bottom = _psb; __atomic_fetch_sub(&g_active_calls, 1, __ATOMIC_SEQ_CST);')
+    vm_api.push('  return _jres;')
+    vm_api.push('}')
+
+    out = []
+    out.push(emit_runtime())
+    for f in fns {
+        ps = []
+        for pname in f.params { ps.push("EVal v_" + pname) }
+        pstr = len(ps) > 0 ? ps.join(", ") : "void"
+        out.push("static EVal ef_fn_" + f.name + "(" + pstr + ");")
+    }
+    out.push("")
+    for lf in ctx.lam_fwd { out.push(lf) }
+    for ld in ctx.lam_defs { out.push(ld) }
+    out.push("")
+    for fl in fn_code { out.push(fl) }
+    for ex in exports { out.push(ex) }
+    out.push("")
+    for va in vm_api { out.push(va) }
+
+    hdr.push("#ifdef __cplusplus")
+    hdr.push('}')
+    hdr.push("#endif")
+    hdr.push("#endif")
+    return {"c": out.join("\n"), "h": hdr.join("\n")}
+}
+

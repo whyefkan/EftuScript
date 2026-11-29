@@ -1,0 +1,18 @@
+# Pure x86_64 ELF64 Recursive Fibonacci + For-Loop Demo (0% C, 0% GCC, 0% Linker!)
+# Derlemek için: eftu build --native examples/native_x64_fib.eftu ./fib_x64
+
+fn fib(n) {
+    if n <= 1 {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+print("Pure x86_64 ELF64 fib(10):")
+print(fib(10))
+
+total = 0
+for i in 0..<10 {
+    total += i
+}
+print(total)

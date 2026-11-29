@@ -1,0 +1,883 @@
+# EftuScript Direct x86_64 ELF64 Machine Code Backend (100% written in EftuScript!)
+# ZERO C, ZERO GCC, ZERO Linker — emits raw x86_64 CPU opcodes + ELF64 executable directly!
+
+fn e_u8(buf: list, v: int) {
+    if v < 0 { v = 256 + (v % 256) }
+    buf.push(v % 256)
+}
+
+fn e_u16(buf: list, v: int) {
+    e_u8(buf, v % 256)
+    e_u8(buf, (v / 256) % 256)
+}
+
+fn e_u32(buf: list, v: int) {
+    if v < 0 { v = 4294967296 + v }
+    e_u8(buf, v % 256)
+    e_u8(buf, (v / 256) % 256)
+    e_u8(buf, (v / 65536) % 256)
+    e_u8(buf, (v / 16777216) % 256)
+}
+
+fn e_u64(buf: list, v: int) {
+    lo = v % 4294967296
+    hi = v / 4294967296
+    if lo < 0 {
+        lo = 4294967296 + lo
+        hi -= 1
+    }
+    e_u32(buf, lo)
+    e_u32(buf, hi)
+}
+
+fn patch_u32(buf: list, off: int, v: int) {
+    if v < 0 { v = 4294967296 + v }
+    buf[off] = v % 256
+    buf[off + 1] = (v / 256) % 256
+    buf[off + 2] = (v / 65536) % 256
+    buf[off + 3] = (v / 16777216) % 256
+}
+
+fn e_bytes(buf: list, bs: list) {
+    for b in bs { buf.push(b) }
+}
+
+fn x64_var_off(ctx, name: str) -> int {
+    if not ctx.vars.has(name) {
+        ctx.slot += 1
+        ctx.vars[name] = ctx.slot * 8
+    }
+    return ctx.vars[name]
+}
+
+fn x64_add_str(ctx, s: str) -> int {
+    id = len(ctx.strs)
+    ctx.strs.push(s)
+    return id
+}
+
+# Emit built-in x86_64 print_int(rax) + newline routine
+# Uses Linux syscall sys_write(1, buf, len) directly — zero libc!
+fn x64_emit_print_int_helper(code: list) {
+    # push rbp; mov rbp, rsp; sub rsp, 32
+    e_bytes(code, [85, 72, 137, 229, 72, 131, 236, 32])
+    # mov byte [rbp-1], 10 ('\n'); lea rsi, [rbp-1]; mov rcx, 1
+    e_bytes(code, [198, 69, 255, 10, 72, 141, 117, 255, 72, 199, 193, 1, 0, 0, 0])
+    # xor r8, r8 (neg flag = 0); test rax, rax; jns +8; mov r8, 1; neg rax
+    e_bytes(code, [77, 49, 192, 72, 133, 192, 121, 10, 73, 199, 192, 1, 0, 0, 0, 72, 247, 216])
+    # mov r9, 10
+    e_bytes(code, [73, 199, 193, 10, 0, 0, 0])
+    # loop: xor rdx, rdx; div r9; add dl, 48; dec rsi; mov [rsi], dl; inc rcx; test rax, rax; jnz loop
+    loop_pos = len(code)
+    e_bytes(code, [72, 49, 210, 73, 247, 241, 128, 194, 48, 72, 255, 206, 136, 22, 72, 255, 193, 72, 133, 192, 117])
+    e_u8(code, loop_pos - (len(code) + 1))
+    # test r8, r8; jz +8; dec rsi; mov byte [rsi], 45 ('-'); inc rcx
+    e_bytes(code, [77, 133, 192, 116, 9, 72, 255, 206, 198, 6, 45, 72, 255, 193])
+    # mov rax, 1; mov rdi, 1; mov rdx, rcx; syscall
+    e_bytes(code, [72, 199, 192, 1, 0, 0, 0, 72, 199, 199, 1, 0, 0, 0, 72, 137, 202, 15, 5])
+    # leave; ret
+    e_bytes(code, [201, 195])
+}
+
+# Emit built-in x86_64 print_str(rax) + newline routine (reads len from [rax - 8], zero libc!)
+fn x64_emit_print_str_helper(code: list) {
+    # mov rsi, rax; mov rdx, [rax - 8]
+    e_bytes(code, [72, 137, 198, 72, 139, 80, 248])
+    # mov rax, 1 (sys_write); mov rdi, 1 (stdout); syscall
+    e_bytes(code, [72, 199, 192, 1, 0, 0, 0, 72, 199, 199, 1, 0, 0, 0, 15, 5])
+    # push 10 ('\n'); mov rsi, rsp; mov rdx, 1; mov rax, 1; mov rdi, 1; syscall; add rsp, 8; ret
+    e_bytes(code, [106, 10, 72, 137, 230, 72, 199, 194, 1, 0, 0, 0, 72, 199, 192, 1, 0, 0, 0, 72, 199, 199, 1, 0, 0, 0, 15, 5, 72, 131, 196, 8, 195])
+}
+
+# Emit pure Linux sys_mmap(NULL, rax, PROT_RW=3, MAP_PRIVATE|ANON=34, -1, 0) -> ptr in rax
+fn x64_emit_mmap(code: list) {
+    e_bytes(code, [72, 137, 198])                                # mov rsi, rax (size)
+    e_bytes(code, [72, 199, 192, 9, 0, 0, 0])                    # mov rax, 9 (sys_mmap)
+    e_bytes(code, [72, 49, 255])                                 # xor rdi, rdi (NULL)
+    e_bytes(code, [72, 199, 194, 3, 0, 0, 0])                    # mov rdx, 3 (PROT_READ|PROT_WRITE)
+    e_bytes(code, [73, 199, 194, 34, 0, 0, 0])                   # mov r10, 34 (MAP_PRIVATE|MAP_ANONYMOUS)
+    e_bytes(code, [73, 199, 192, 255, 255, 255, 255])            # mov r8, -1
+    e_bytes(code, [77, 49, 201, 15, 5])                          # xor r9, r9; syscall
+}
+
+fn x64_emit_expr(e, ctx) {
+    code = ctx.code
+    k = e.kind
+
+    if k == "Int" {
+        # mov rax, imm64
+        e_bytes(code, [72, 184])
+        e_u64(code, e.val)
+        return
+    }
+    if k == "Bool" {
+        e_bytes(code, [72, 184])
+        if e.val { e_u64(code, 1) } else { e_u64(code, 0) }
+        return
+    }
+    if k == "Str" {
+        sid = x64_add_str(ctx, e.val)
+        e_bytes(code, [72, 184]) # mov rax, str_vaddr
+        ctx.str_patches.push({"off": len(code), "sid": sid})
+        e_u64(code, 0)
+        return
+    }
+    if k == "List" {
+        n = len(e.elems)
+        if n == 0 {
+            # Empty list []: allocate 64KB heap buffer via pure Linux sys_mmap (holds up to 8191 ints!)
+            e_bytes(code, [72, 199, 192, 0, 0, 1, 0]) # mov rax, 65536
+            x64_emit_mmap(code)
+            return
+        }
+        ctx.slot += n + 1
+        base_off = ctx.slot * 8
+        # Store length at [rbp - base_off]
+        e_bytes(code, [72, 184]); e_u64(code, n)
+        e_bytes(code, [72, 137, 133]); e_u32(code, 0 - base_off)
+        ei = 0
+        while ei < n {
+            x64_emit_expr(e.elems[ei], ctx)
+            e_bytes(code, [72, 137, 133]); e_u32(code, 0 - (base_off - (ei + 1) * 8))
+            ei += 1
+        }
+        # lea rax, [rbp - base_off]
+        e_bytes(code, [72, 141, 133]); e_u32(code, 0 - base_off)
+        return
+    }
+    if k == "Index" {
+        x64_emit_expr(e.left, ctx)
+        e_bytes(code, [80]) # push ptr
+        x64_emit_expr(e.index, ctx)
+        e_bytes(code, [72, 137, 193, 88]) # mov rcx, rax; pop rax
+        # mov rax, [rax + rcx*8 + 8]
+        e_bytes(code, [72, 139, 68, 200, 8])
+        return
+    }
+    if k == "Ident" {
+        off = x64_var_off(ctx, e.name)
+        # mov rax, [rbp - off] (disp32)
+        e_bytes(code, [72, 139, 133])
+        e_u32(code, 0 - off)
+        return
+    }
+    if k == "Unary" {
+        x64_emit_expr(e.right, ctx)
+        if e.op == "-" {
+            # neg rax
+            e_bytes(code, [72, 247, 216])
+            return
+        }
+        if e.op == "not" {
+            # test rax, rax; sete al; movzx rax, al
+            e_bytes(code, [72, 133, 192, 15, 148, 192, 72, 15, 182, 192])
+            return
+        }
+    }
+    if k == "Ternary" {
+        x64_emit_expr(e.cond, ctx)
+        e_bytes(code, [72, 133, 192, 15, 132]) # test rax, rax; jz rel32
+        jz_patch = len(code)
+        e_u32(code, 0)
+        x64_emit_expr(e.then, ctx)
+        e_bytes(code, [233]) # jmp rel32
+        jmp_patch = len(code)
+        e_u32(code, 0)
+        patch_u32(code, jz_patch, len(code) - (jz_patch + 4))
+        x64_emit_expr(e["else"], ctx)
+        patch_u32(code, jmp_patch, len(code) - (jmp_patch + 4))
+        return
+    }
+    if k == "Binary" {
+        op = e.op
+        if op == "and" {
+            x64_emit_expr(e.left, ctx)
+            e_bytes(code, [72, 133, 192, 15, 132]) # test rax, rax; jz false_lbl
+            jz_p = len(code); e_u32(code, 0)
+            x64_emit_expr(e.right, ctx)
+            e_bytes(code, [72, 133, 192, 15, 149, 192, 72, 15, 182, 192]) # test rax,rax; setne al; movzx rax,al
+            e_bytes(code, [233]) # jmp end
+            je_p = len(code); e_u32(code, 0)
+            patch_u32(code, jz_p, len(code) - (jz_p + 4))
+            e_bytes(code, [72, 49, 192]) # xor rax, rax
+            patch_u32(code, je_p, len(code) - (je_p + 4))
+            return
+        }
+        if op == "or" {
+            x64_emit_expr(e.left, ctx)
+            e_bytes(code, [72, 133, 192, 15, 133]) # test rax, rax; jnz true_lbl
+            jnz_p = len(code); e_u32(code, 0)
+            x64_emit_expr(e.right, ctx)
+            e_bytes(code, [72, 133, 192, 15, 149, 192, 72, 15, 182, 192])
+            e_bytes(code, [233]) # jmp end
+            je_p = len(code); e_u32(code, 0)
+            patch_u32(code, jnz_p, len(code) - (jnz_p + 4))
+            e_bytes(code, [72, 199, 192, 1, 0, 0, 0]) # mov rax, 1
+            patch_u32(code, je_p, len(code) - (je_p + 4))
+            return
+        }
+        if e.right.kind == "Int" {
+            # Fast-path: no push/pop stack traffic when right operand is an integer constant!
+            x64_emit_expr(e.left, ctx)
+            e_bytes(code, [72, 185]) # mov rcx, imm64
+            e_u64(code, e.right.val)
+        } else if e.right.kind == "Ident" {
+            # Fast-path: load variable directly into rcx without push/pop!
+            x64_emit_expr(e.left, ctx)
+            roff = x64_var_off(ctx, e.right.name)
+            e_bytes(code, [72, 139, 141]) # mov rcx, [rbp - roff]
+            e_u32(code, 0 - roff)
+        } else {
+            x64_emit_expr(e.left, ctx)
+            e_bytes(code, [80]) # push rax
+            x64_emit_expr(e.right, ctx)
+            e_bytes(code, [72, 137, 193]) # mov rcx, rax (right)
+            e_bytes(code, [88]) # pop rax (left)
+        }
+        op = e.op
+        if op == "+" { e_bytes(code, [72, 1, 200]); return } # add rax, rcx
+        if op == "-" { e_bytes(code, [72, 41, 200]); return } # sub rax, rcx
+        if op == "*" { e_bytes(code, [72, 15, 175, 193]); return } # imul rax, rcx
+        if op == "/" or op == "//" { e_bytes(code, [72, 153, 72, 247, 249]); return } # cqo; idiv rcx
+        if op == "%" { e_bytes(code, [72, 153, 72, 247, 249, 72, 137, 208]); return } # cqo; idiv rcx; mov rax, rdx
+        if op == "&" { e_bytes(code, [72, 33, 200]); return } # and rax, rcx
+        if op == "|" { e_bytes(code, [72, 9, 200]); return } # or rax, rcx
+        if op == "^" { e_bytes(code, [72, 49, 200]); return } # xor rax, rcx
+        if op == "<<" { e_bytes(code, [72, 211, 224]); return } # shl rax, cl
+        if op == ">>" { e_bytes(code, [72, 211, 248]); return } # sar rax, cl
+        # Comparisons: cmp rax, rcx; setcc al; movzx rax, al
+        e_bytes(code, [72, 57, 200])
+        if op == "==" { e_bytes(code, [15, 148, 192, 72, 15, 182, 192]); return }
+        if op == "!=" { e_bytes(code, [15, 149, 192, 72, 15, 182, 192]); return }
+        if op == "<"  { e_bytes(code, [15, 156, 192, 72, 15, 182, 192]); return }
+        if op == "<=" { e_bytes(code, [15, 158, 192, 72, 15, 182, 192]); return }
+        if op == ">"  { e_bytes(code, [15, 159, 192, 72, 15, 182, 192]); return }
+        if op == ">=" { e_bytes(code, [15, 157, 192, 72, 15, 182, 192]); return }
+    }
+    if k == "Call" and e.callee.kind == "Member" and e.callee.object.kind == "Ident" {
+        mod = e.callee.object.name
+        m = e.callee.prop
+        if mod == "mem" {
+            if m == "alloc" {
+                x64_emit_expr(e.args[0], ctx)
+                x64_emit_mmap(code)
+                return
+            }
+            if m == "free" {
+                x64_emit_expr(e.args[0], ctx)
+                e_bytes(code, [80]) # push ptr
+                x64_emit_expr(e.args[1], ctx)
+                e_bytes(code, [72, 137, 198, 95, 72, 199, 192, 11, 0, 0, 0, 15, 5]) # mov rsi, rax; pop rdi; mov rax, 11 (sys_munmap); syscall
+                return
+            }
+            if m == "get64" {
+                x64_emit_expr(e.args[0], ctx)
+                e_bytes(code, [72, 139, 0]) # mov rax, [rax]
+                return
+            }
+            if m == "set64" {
+                x64_emit_expr(e.args[0], ctx)
+                e_bytes(code, [80]) # push addr
+                x64_emit_expr(e.args[1], ctx)
+                e_bytes(code, [89, 72, 137, 1]) # pop rcx; mov [rcx], rax
+                return
+            }
+            if m == "get8" {
+                x64_emit_expr(e.args[0], ctx)
+                e_bytes(code, [72, 15, 182, 0]) # movzx rax, byte [rax]
+                return
+            }
+            if m == "set8" {
+                x64_emit_expr(e.args[0], ctx)
+                e_bytes(code, [80]) # push addr
+                x64_emit_expr(e.args[1], ctx)
+                e_bytes(code, [89, 136, 1]) # pop rcx; mov [rcx], al
+                return
+            }
+        }
+        if mod == "os" and m == "syscall" {
+            # Direct Linux x86_64 kernel syscall(nr [, a1 [, a2 [, a3]]])
+            nargs = len(e.args)
+            if nargs >= 4 { x64_emit_expr(e.args[3], ctx); e_bytes(code, [80]) }
+            if nargs >= 3 { x64_emit_expr(e.args[2], ctx); e_bytes(code, [80]) }
+            if nargs >= 2 { x64_emit_expr(e.args[1], ctx); e_bytes(code, [80]) }
+            x64_emit_expr(e.args[0], ctx)
+            if nargs >= 2 { e_bytes(code, [95]) } # pop rdi
+            if nargs >= 3 { e_bytes(code, [94]) } # pop rsi
+            if nargs >= 4 { e_bytes(code, [90]) } # pop rdx
+            e_bytes(code, [15, 5]) # syscall
+            return
+        }
+        if mod == "os" and m == "pid" {
+            # Linux sys_getpid (39): mov rax, 39; syscall
+            e_bytes(code, [72, 199, 192, 39, 0, 0, 0, 15, 5])
+            return
+        }
+        if mod == "time" and m == "now" {
+            # Linux sys_time (201): mov rax, 201; xor rdi, rdi; syscall
+            e_bytes(code, [72, 199, 192, 201, 0, 0, 0, 72, 49, 255, 15, 5])
+            return
+        }
+        if mod == "time" and m == "ms" {
+            # Linux sys_clock_gettime(CLOCK_MONOTONIC=1, rsp) (syscall 228) -> sec*1000 + nsec/1000000
+            e_bytes(code, [72, 131, 236, 16])                                        # sub rsp, 16
+            e_bytes(code, [72, 199, 192, 228, 0, 0, 0, 72, 199, 199, 1, 0, 0, 0])    # mov rax, 228; mov rdi, 1
+            e_bytes(code, [72, 137, 230, 15, 5])                                     # mov rsi, rsp; syscall
+            e_bytes(code, [72, 139, 4, 36, 72, 105, 192, 232, 3, 0, 0, 72, 137, 193]) # mov rax,[rsp]; imul rax,1000; mov rcx,rax
+            e_bytes(code, [72, 139, 68, 36, 8, 73, 199, 192, 64, 66, 15, 0])         # mov rax,[rsp+8]; mov r8,1000000
+            e_bytes(code, [72, 153, 73, 247, 248, 72, 1, 200, 72, 131, 196, 16])     # cqo; idiv r8; add rax,rcx; add rsp,16
+            return
+        }
+        if mod == "time" and m == "sleep" {
+            x64_emit_expr(e.args[0], ctx)
+            # rax = ms -> tv_sec = ms/1000 (rax), tv_nsec = (ms%1000)*1000000 (rdx)
+            e_bytes(code, [72, 199, 193, 232, 3, 0, 0, 72, 153, 72, 247, 249]) # mov rcx,1000; cqo; idiv rcx
+            e_bytes(code, [72, 105, 210, 64, 66, 15, 0])                       # imul rdx, rdx, 1000000
+            e_bytes(code, [82, 80])                                            # push rdx (tv_nsec); push rax (tv_sec)
+            e_bytes(code, [72, 199, 192, 35, 0, 0, 0, 72, 137, 231, 72, 49, 246, 15, 5]) # sys_nanosleep(rsp, 0)
+            e_bytes(code, [72, 131, 196, 16, 72, 49, 192])                     # add rsp, 16; xor rax, rax
+            return
+        }
+        if mod == "sys" and m == "exit" {
+            x64_emit_expr(e.args[0], ctx)
+            # mov rdi, rax; mov rax, 60 (sys_exit); syscall
+            e_bytes(code, [72, 137, 199, 72, 199, 192, 60, 0, 0, 0, 15, 5])
+            return
+        }
+        if mod == "math" and m == "abs" {
+            x64_emit_expr(e.args[0], ctx)
+            # branchless abs: cqo; xor rax, rdx; sub rax, rdx
+            e_bytes(code, [72, 153, 72, 49, 208, 72, 41, 208])
+            return
+        }
+        if mod == "math" and (m == "min" or m == "max") {
+            x64_emit_expr(e.args[0], ctx)
+            e_bytes(code, [80]) # push rax
+            x64_emit_expr(e.args[1], ctx)
+            e_bytes(code, [89, 72, 57, 200]) # pop rcx; cmp rax, rcx
+            if m == "min" {
+                e_bytes(code, [72, 15, 79, 193]) # cmovg rax, rcx
+            } else {
+                e_bytes(code, [72, 15, 76, 193]) # cmovl rax, rcx
+            }
+            return
+        }
+        if mod == "fs" and m == "write" and e.args[0].kind == "Str" and e.args[1].kind == "Str" {
+            p_sid = x64_add_str(ctx, e.args[0].val)
+            c_sid = x64_add_str(ctx, e.args[1].val)
+            # openat(AT_FDCWD=-100, path, O_WRONLY|O_CREAT|O_TRUNC=577, 0644=420)
+            e_bytes(code, [72, 199, 192, 1, 1, 0, 0])          # mov rax, 257 (sys_openat)
+            e_bytes(code, [72, 199, 199, 156, 255, 255, 255])  # mov rdi, -100 (AT_FDCWD)
+            e_bytes(code, [72, 190])                           # mov rsi, path_vaddr
+            ctx.str_patches.push({"off": len(code), "sid": p_sid})
+            e_u64(code, 0)
+            e_bytes(code, [72, 199, 194, 65, 2, 0, 0])         # mov rdx, 577
+            e_bytes(code, [73, 199, 194, 164, 1, 0, 0])        # mov r10, 420 (0644)
+            e_bytes(code, [15, 5])                             # syscall -> fd in rax
+            # write(fd, content, len)
+            e_bytes(code, [72, 137, 199, 80])                  # mov rdi, rax; push rax
+            e_bytes(code, [72, 199, 192, 1, 0, 0, 0])          # mov rax, 1 (sys_write)
+            e_bytes(code, [72, 190])                           # mov rsi, content_vaddr
+            ctx.str_patches.push({"off": len(code), "sid": c_sid})
+            e_u64(code, 0)
+            e_bytes(code, [72, 199, 194])                      # mov rdx, len
+            e_u32(code, e.args[1].val.len)
+            e_bytes(code, [15, 5])                             # syscall
+            # close(fd)
+            e_bytes(code, [95, 72, 199, 192, 3, 0, 0, 0, 15, 5]) # pop rdi; mov rax, 3; syscall
+            e_bytes(code, [72, 199, 192, 1, 0, 0, 0])          # return 1 (true)
+            return
+        }
+        if mod == "fs" and m == "exists" and e.args[0].kind == "Str" {
+            p_sid = x64_add_str(ctx, e.args[0].val)
+            # Linux sys_access (21): mov rax, 21; mov rdi, path_vaddr; xor rsi, rsi; syscall; test rax,rax; sete al; movzx rax,al
+            e_bytes(code, [72, 199, 192, 21, 0, 0, 0, 72, 191])
+            ctx.str_patches.push({"off": len(code), "sid": p_sid})
+            e_u64(code, 0)
+            e_bytes(code, [72, 49, 246, 15, 5, 72, 133, 192, 15, 148, 192, 72, 15, 182, 192])
+            return
+        }
+        if mod == "fs" and m == "remove" and e.args[0].kind == "Str" {
+            p_sid = x64_add_str(ctx, e.args[0].val)
+            # Linux sys_unlink (87): mov rax, 87; mov rdi, path_vaddr; syscall; test rax,rax; sete al; movzx rax,al
+            e_bytes(code, [72, 199, 192, 87, 0, 0, 0, 72, 191])
+            ctx.str_patches.push({"off": len(code), "sid": p_sid})
+            e_u64(code, 0)
+            e_bytes(code, [15, 5, 72, 133, 192, 15, 148, 192, 72, 15, 182, 192])
+            return
+        }
+        if mod == "fs" and m == "mkdir" and e.args[0].kind == "Str" {
+            p_sid = x64_add_str(ctx, e.args[0].val)
+            # Linux sys_mkdir (83): mov rax, 83; mov rdi, path_vaddr; mov rsi, 493 (0755); syscall; test rax,rax; sete al; movzx rax,al
+            e_bytes(code, [72, 199, 192, 83, 0, 0, 0, 72, 191])
+            ctx.str_patches.push({"off": len(code), "sid": p_sid})
+            e_u64(code, 0)
+            e_bytes(code, [72, 199, 198, 237, 1, 0, 0, 15, 5, 72, 133, 192, 15, 148, 192, 72, 15, 182, 192])
+            return
+        }
+    }
+    if k == "Call" and e.callee.kind == "Member" and e.callee.prop == "push" and len(e.args) == 1 {
+        # Dynamic heap list push: [ptr + len*8 + 8] = val; [ptr]++
+        x64_emit_expr(e.callee.object, ctx)
+        e_bytes(code, [80]) # push ptr
+        x64_emit_expr(e.args[0], ctx)
+        e_bytes(code, [90, 72, 139, 10])         # pop rdx (ptr); mov rcx, [rdx] (len)
+        e_bytes(code, [72, 137, 68, 202, 8])     # mov [rdx + rcx*8 + 8], rax
+        e_bytes(code, [72, 255, 2, 72, 137, 208]) # inc qword [rdx]; mov rax, rdx
+        return
+    }
+    if k == "Call" and e.callee.kind == "Ident" {
+        if e.callee.name == "len" {
+            x64_emit_expr(e.args[0], ctx)
+            if e.args[0].kind == "Str" or (e.args[0].kind == "Ident" and ctx.str_vars.has(e.args[0].name)) {
+                e_bytes(code, [72, 139, 64, 248]) # mov rax, [rax - 8] (string length)
+            } else {
+                e_bytes(code, [72, 139, 0]) # mov rax, [rax] (list length)
+            }
+            return
+        }
+        if e.callee.name == "assert" {
+            x64_emit_expr(e.args[0], ctx)
+            # test rax, rax; jnz +16; mov rdi, 1; mov rax, 60; syscall
+            e_bytes(code, [72, 133, 192, 117, 16, 72, 199, 199, 1, 0, 0, 0, 72, 199, 192, 60, 0, 0, 0, 15, 5])
+            return
+        }
+        # Push args right-to-left so arg[0] is at [rbp+16], arg[1] at [rbp+24], ...
+        ai = len(e.args) - 1
+        while ai >= 0 {
+            x64_emit_expr(e.args[ai], ctx)
+            e_bytes(code, [80]) # push rax
+            ai -= 1
+        }
+        e_bytes(code, [232]) # call rel32 (backpatched)
+        ctx.call_patches.push({"off": len(code), "name": e.callee.name})
+        e_u32(code, 0)
+        if len(e.args) > 0 {
+            # add rsp, len(args)*8
+            e_bytes(code, [72, 129, 196])
+            e_u32(code, len(e.args) * 8)
+        }
+        return
+    }
+    throw "x86_64 native backend: unsupported expression '" + k + "'"
+}
+
+fn x64_emit_stmts(stmts: list, ctx) {
+    for s in stmts { x64_emit_stmt(s, ctx) }
+}
+
+fn x64_emit_stmt(s, ctx) {
+    code = ctx.code
+    k = s.kind
+
+    if k == "Assign" or k == "Const" {
+        off = x64_var_off(ctx, s.name)
+        if s.value.kind == "Str" { ctx.str_vars[s.name] = true }
+        # Peephole fast-paths: i += 1 / i = i + 1 -> single `inc qword [rbp - off]`!
+        if k == "Assign" and s.op == "+=" and s.value.kind == "Int" and s.value.val == 1 {
+            e_bytes(code, [72, 255, 133]); e_u32(code, 0 - off)
+            return
+        }
+        if k == "Assign" and s.op == "=" and s.value.kind == "Binary" and s.value.op == "+" and s.value.left.kind == "Ident" and s.value.left.name == s.name and s.value.right.kind == "Int" and s.value.right.val == 1 {
+            e_bytes(code, [72, 255, 133]); e_u32(code, 0 - off)
+            return
+        }
+        if k == "Assign" and s.op == "+=" and s.value.kind == "Ident" {
+            roff = x64_var_off(ctx, s.value.name)
+            e_bytes(code, [72, 139, 133]); e_u32(code, 0 - roff) # mov rax, [rbp - roff]
+            e_bytes(code, [72, 1, 133]); e_u32(code, 0 - off)    # add [rbp - off], rax
+            return
+        }
+        x64_emit_expr(s.value, ctx)
+        if k == "Assign" and s.op == "+=" {
+            # add rax, [rbp - off]
+            e_bytes(code, [72, 3, 133])
+            e_u32(code, 0 - off)
+        } else if k == "Assign" and s.op == "-=" {
+            # mov rcx, rax; mov rax, [rbp - off]; sub rax, rcx
+            e_bytes(code, [72, 137, 193, 72, 139, 133])
+            e_u32(code, 0 - off)
+            e_bytes(code, [72, 41, 200])
+        } else if k == "Assign" and s.op == "*=" {
+            # imul rax, [rbp - off]
+            e_bytes(code, [72, 15, 175, 133])
+            e_u32(code, 0 - off)
+        } else if k == "Assign" and s.op == "/=" {
+            # mov rcx, rax; mov rax, [rbp - off]; cqo; idiv rcx
+            e_bytes(code, [72, 137, 193, 72, 139, 133])
+            e_u32(code, 0 - off)
+            e_bytes(code, [72, 153, 72, 247, 249])
+        }
+        # mov [rbp - off], rax
+        e_bytes(code, [72, 137, 133])
+        e_u32(code, 0 - off)
+        return
+    }
+
+    if k == "Match" {
+        soff = x64_var_off(ctx, "_xms_" + str(ctx.tmp))
+        ctx.tmp += 1
+        x64_emit_expr(s.expr, ctx)
+        e_bytes(code, [72, 137, 133]); e_u32(code, 0 - soff)
+        end_jmps = []
+        for arm in s.arms {
+            if len(arm.pats) == 0 {
+                x64_emit_stmts(arm.body, ctx)
+                e_bytes(code, [233]); end_jmps.push(len(code)); e_u32(code, 0)
+            } else {
+                arm_hits = []
+                for pat in arm.pats {
+                    x64_emit_expr(pat, ctx)
+                    e_bytes(code, [72, 59, 133]); e_u32(code, 0 - soff) # cmp rax, [subj]
+                    e_bytes(code, [15, 132]); arm_hits.push(len(code)); e_u32(code, 0) # je hit
+                }
+                e_bytes(code, [233]); skip_p = len(code); e_u32(code, 0)
+                hit_pos = len(code)
+                for hp in arm_hits { patch_u32(code, hp, hit_pos - (hp + 4)) }
+                x64_emit_stmts(arm.body, ctx)
+                e_bytes(code, [233]); end_jmps.push(len(code)); e_u32(code, 0)
+                patch_u32(code, skip_p, len(code) - (skip_p + 4))
+            }
+        }
+        end_pos = len(code)
+        for ep in end_jmps { patch_u32(code, ep, end_pos - (ep + 4)) }
+        return
+    }
+
+    if k == "TargetAssign" and s.target.kind == "Index" {
+        x64_emit_expr(s.target.left, ctx)
+        e_bytes(code, [80]) # push ptr
+        x64_emit_expr(s.target.index, ctx)
+        e_bytes(code, [80]) # push idx
+        x64_emit_expr(s.value, ctx)
+        e_bytes(code, [89, 90]) # pop rcx (idx); pop rdx (ptr)
+        # mov [rdx + rcx*8 + 8], rax
+        e_bytes(code, [72, 137, 68, 202, 8])
+        return
+    }
+
+    if k == "If" {
+        x64_emit_expr(s.cond, ctx)
+        # test rax, rax; jz rel32
+        e_bytes(code, [72, 133, 192, 15, 132])
+        jz_patch = len(code)
+        e_u32(code, 0)
+        x64_emit_stmts(s.then, ctx)
+        if s["else"] != nil {
+            e_bytes(code, [233]) # jmp rel32
+            jmp_patch = len(code)
+            e_u32(code, 0)
+            patch_u32(code, jz_patch, len(code) - (jz_patch + 4))
+            x64_emit_stmts(s["else"], ctx)
+            patch_u32(code, jmp_patch, len(code) - (jmp_patch + 4))
+        } else {
+            patch_u32(code, jz_patch, len(code) - (jz_patch + 4))
+        }
+        return
+    }
+
+    if k == "While" {
+        loop_start = len(code)
+        x64_emit_expr(s.cond, ctx)
+        e_bytes(code, [72, 133, 192, 15, 132]) # test rax, rax; jz rel32
+        jz_patch = len(code)
+        e_u32(code, 0)
+        lp = {"breaks": [], "conts": []}
+        ctx.loops.push(lp)
+        x64_emit_stmts(s.body, ctx)
+        ctx.loops.pop()
+        cont_pos = len(code)
+        for cp in lp.conts { patch_u32(code, cp, cont_pos - (cp + 4)) }
+        e_bytes(code, [233]) # jmp loop_start
+        e_u32(code, loop_start - (len(code) + 4))
+        end_pos = len(code)
+        patch_u32(code, jz_patch, end_pos - (jz_patch + 4))
+        for bp in lp.breaks { patch_u32(code, bp, end_pos - (bp + 4)) }
+        return
+    }
+
+    if k == "For" and s.iterable.kind == "Range" {
+        end_off = x64_var_off(ctx, "_fend_" + str(ctx.tmp))
+        ctx.tmp += 1
+        idx_off = x64_var_off(ctx, s.iter)
+        x64_emit_expr(s.iterable.start, ctx)
+        e_bytes(code, [72, 137, 133]); e_u32(code, 0 - idx_off)
+        x64_emit_expr(s.iterable.end, ctx)
+        e_bytes(code, [72, 137, 133]); e_u32(code, 0 - end_off)
+
+        lstart = len(code)
+        e_bytes(code, [72, 139, 133]); e_u32(code, 0 - idx_off)
+        e_bytes(code, [72, 59, 133]); e_u32(code, 0 - end_off)
+        if s.iterable.excl {
+            e_bytes(code, [15, 141]) # jge rel32
+        } else {
+            e_bytes(code, [15, 143]) # jg rel32
+        }
+        jout = len(code)
+        e_u32(code, 0)
+        lp = {"breaks": [], "conts": []}
+        ctx.loops.push(lp)
+        x64_emit_stmts(s.body, ctx)
+        ctx.loops.pop()
+        cont_pos = len(code)
+        for cp in lp.conts { patch_u32(code, cp, cont_pos - (cp + 4)) }
+        e_bytes(code, [72, 255, 133]); e_u32(code, 0 - idx_off)
+        e_bytes(code, [233]); e_u32(code, lstart - (len(code) + 4))
+        end_pos = len(code)
+        patch_u32(code, jout, end_pos - (jout + 4))
+        for bp in lp.breaks { patch_u32(code, bp, end_pos - (bp + 4)) }
+        return
+    }
+
+    if k == "For" {
+        ptr_off = x64_var_off(ctx, "_fptr_" + str(ctx.tmp))
+        len_off = x64_var_off(ctx, "_flen_" + str(ctx.tmp))
+        idx_off = x64_var_off(ctx, "_fidx_" + str(ctx.tmp))
+        ctx.tmp += 1
+        item_off = x64_var_off(ctx, s.iter)
+        x64_emit_expr(s.iterable, ctx)
+        e_bytes(code, [72, 137, 133]); e_u32(code, 0 - ptr_off)        # mov [ptr], rax
+        e_bytes(code, [72, 139, 8, 72, 137, 141]); e_u32(code, 0 - len_off) # mov rcx,[rax]; mov [len], rcx
+        e_bytes(code, [72, 49, 192, 72, 137, 133]); e_u32(code, 0 - idx_off) # mov [idx], 0
+
+        lstart = len(code)
+        e_bytes(code, [72, 139, 141]); e_u32(code, 0 - idx_off)        # mov rcx, [idx]
+        e_bytes(code, [72, 59, 141]); e_u32(code, 0 - len_off)         # cmp rcx, [len]
+        e_bytes(code, [15, 141]) # jge rel32
+        jout = len(code)
+        e_u32(code, 0)
+        e_bytes(code, [72, 139, 133]); e_u32(code, 0 - ptr_off)        # mov rax, [ptr]
+        e_bytes(code, [72, 139, 68, 200, 8])                           # mov rax, [rax + rcx*8 + 8]
+        e_bytes(code, [72, 137, 133]); e_u32(code, 0 - item_off)       # mov [item], rax
+
+        lp = {"breaks": [], "conts": []}
+        ctx.loops.push(lp)
+        x64_emit_stmts(s.body, ctx)
+        ctx.loops.pop()
+        cont_pos = len(code)
+        for cp in lp.conts { patch_u32(code, cp, cont_pos - (cp + 4)) }
+        e_bytes(code, [72, 255, 133]); e_u32(code, 0 - idx_off)        # inc qword [idx]
+        e_bytes(code, [233]); e_u32(code, lstart - (len(code) + 4))
+        end_pos = len(code)
+        patch_u32(code, jout, end_pos - (jout + 4))
+        for bp in lp.breaks { patch_u32(code, bp, end_pos - (bp + 4)) }
+        return
+    }
+
+    if k == "Break" {
+        if len(ctx.loops) == 0 { throw "x86_64 native backend: break outside loop" }
+        e_bytes(code, [233]) # jmp rel32
+        ctx.loops[len(ctx.loops) - 1].breaks.push(len(code))
+        e_u32(code, 0)
+        return
+    }
+
+    if k == "Continue" {
+        if len(ctx.loops) == 0 { throw "x86_64 native backend: continue outside loop" }
+        e_bytes(code, [233]) # jmp rel32
+        ctx.loops[len(ctx.loops) - 1].conts.push(len(code))
+        e_u32(code, 0)
+        return
+    }
+
+    if k == "Return" {
+        if s.value != nil {
+            x64_emit_expr(s.value, ctx)
+        } else {
+            e_bytes(code, [72, 49, 192]) # xor rax, rax
+        }
+        e_bytes(code, [201, 195]) # leave; ret
+        return
+    }
+
+    if k == "ExprStmt" {
+        ex = s.expr
+        if ex.kind == "MethodBlock" and ex.method == "times" {
+            # Evaluate count into hidden slot, counter i into param slot (or hidden)
+            cnt_off = x64_var_off(ctx, "_tcnt_" + str(ctx.tmp))
+            idx_name = ex.param
+            if idx_name == "" { idx_name = "_tidx_" + str(ctx.tmp) }
+            ctx.tmp += 1
+            idx_off = x64_var_off(ctx, idx_name)
+
+            x64_emit_expr(ex.object, ctx)
+            e_bytes(code, [72, 137, 133]); e_u32(code, 0 - cnt_off) # mov [cnt], rax
+            e_bytes(code, [72, 49, 192, 72, 137, 133]); e_u32(code, 0 - idx_off) # xor rax,rax; mov [idx], rax
+
+            lstart = len(code)
+            e_bytes(code, [72, 139, 133]); e_u32(code, 0 - idx_off) # mov rax, [idx]
+            e_bytes(code, [72, 59, 133]); e_u32(code, 0 - cnt_off)  # cmp rax, [cnt]
+            e_bytes(code, [15, 141]) # jge rel32
+            jge_patch = len(code)
+            e_u32(code, 0)
+
+            lp = {"breaks": [], "conts": []}
+            ctx.loops.push(lp)
+            x64_emit_stmts(ex.body, ctx)
+            ctx.loops.pop()
+
+            cont_pos = len(code)
+            for cp in lp.conts { patch_u32(code, cp, cont_pos - (cp + 4)) }
+            e_bytes(code, [72, 255, 133]); e_u32(code, 0 - idx_off) # inc qword [idx]
+            e_bytes(code, [233]); e_u32(code, lstart - (len(code) + 4)) # jmp lstart
+            end_pos = len(code)
+            patch_u32(code, jge_patch, end_pos - (jge_patch + 4))
+            for bp in lp.breaks { patch_u32(code, bp, end_pos - (bp + 4)) }
+            return
+        }
+
+        if ex.kind == "Call" and ex.callee.kind == "Ident" and ex.callee.name == "print" {
+            for arg in ex.args {
+                if arg.kind == "Str" {
+                    sid = x64_add_str(ctx, arg.val + "\n")
+                    e_bytes(code, [72, 199, 192, 1, 0, 0, 0, 72, 199, 199, 1, 0, 0, 0])
+                    e_bytes(code, [72, 190])
+                    ctx.str_patches.push({"off": len(code), "sid": sid})
+                    e_u64(code, 0)
+                    e_bytes(code, [72, 199, 194])
+                    e_u32(code, arg.val.len + 1)
+                    e_bytes(code, [15, 5])
+                } else if arg.kind == "Ident" and ctx.str_vars.has(arg.name) {
+                    x64_emit_expr(arg, ctx)
+                    e_bytes(code, [232]) # call print_str
+                    e_u32(code, ctx.print_str_off - (len(code) + 4))
+                } else {
+                    x64_emit_expr(arg, ctx)
+                    e_bytes(code, [232]) # call print_int
+                    e_u32(code, ctx.print_int_off - (len(code) + 4))
+                }
+            }
+            return
+        }
+        x64_emit_expr(ex, ctx)
+        return
+    }
+    throw "x86_64 native backend: unsupported statement '" + k + "'"
+}
+
+fn compile_elf64(entry_path: str, out_path: str) {
+    elf_base = 4194304
+    elf_hdr = 120
+    src = bundle_flatten(entry_path, {})
+    prog = parse(tokenize(src))
+
+    code = []
+    # Jump over helpers to _start main body
+    e_bytes(code, [233]) # jmp rel32
+    entry_patch = len(code)
+    e_u32(code, 0)
+
+    print_int_off = len(code)
+    x64_emit_print_int_helper(code)
+    print_str_off = len(code)
+    x64_emit_print_str_helper(code)
+
+    # Separate FnDef and top-level statements
+    fns = []
+    top_stmts = []
+    for st in prog.stmts {
+        if st.kind == "FnDef" { fns.push(st) } else { top_stmts.push(st) }
+    }
+
+    fn_offs = {}
+    call_patches = []
+    strs = []
+    str_patches = []
+
+    # Emit user-defined functions (pure x86_64!)
+    for f in fns {
+        fn_offs[f.name] = len(code)
+        # Prologue: push rbp; mov rbp, rsp; sub rsp, 512
+        e_bytes(code, [85, 72, 137, 229, 72, 129, 236, 0, 2, 0, 0])
+        fctx = {"code": code, "vars": {}, "str_vars": {}, "slot": 0, "tmp": 0, "strs": strs, "str_patches": str_patches, "call_patches": call_patches, "print_int_off": print_int_off, "print_str_off": print_str_off, "loops": []}
+        pi = 0
+        while pi < len(f.params) {
+            poff = x64_var_off(fctx, f.params[pi])
+            # mov rax, [rbp + 16 + pi*8]; mov [rbp - poff], rax
+            e_bytes(code, [72, 139, 69, 16 + pi * 8, 72, 137, 133])
+            e_u32(code, 0 - poff)
+            pi += 1
+        }
+        x64_emit_stmts(f.body, fctx)
+        # Default return 0: xor rax, rax; leave; ret
+        e_bytes(code, [72, 49, 192, 201, 195])
+    }
+
+    main_off = len(code)
+    patch_u32(code, entry_patch, main_off - (entry_patch + 4))
+
+    # Prologue: push rbp; mov rbp, rsp; sub rsp, 2048
+    e_bytes(code, [85, 72, 137, 229, 72, 129, 236, 0, 8, 0, 0])
+
+    ctx = {"code": code, "vars": {}, "str_vars": {}, "slot": 0, "tmp": 0, "strs": strs, "str_patches": str_patches, "call_patches": call_patches, "print_int_off": print_int_off, "print_str_off": print_str_off, "loops": []}
+    x64_emit_stmts(top_stmts, ctx)
+
+    # Exit cleanly: mov rax, 60 (sys_exit); xor rdi, rdi; syscall
+    e_bytes(code, [72, 199, 192, 60, 0, 0, 0, 72, 49, 255, 15, 5])
+
+    # Patch all function call rel32 offsets
+    for cp in call_patches {
+        if not fn_offs.has(cp.name) {
+            throw "x86_64 native backend: undefined function '" + cp.name + "'"
+        }
+        patch_u32(code, cp.off, fn_offs[cp.name] - (cp.off + 4))
+    }
+
+    # Append .rodata strings (with 8-byte length prefix at [ptr-8] + null terminator!) and patch 64-bit vaddrs
+    rodata_start = elf_hdr + len(code)
+    str_offsets = []
+    rodata = []
+    for st in ctx.strs {
+        e_u64(rodata, st.len)
+        str_offsets.push(rodata_start + len(rodata))
+        j = 0
+        while j < st.len {
+            rodata.push(ord(st[j]))
+            j += 1
+        }
+        rodata.push(0)
+    }
+
+    for pt in ctx.str_patches {
+        vaddr = elf_base + str_offsets[pt.sid]
+        patch_u32(code, pt.off, vaddr % 4294967296)
+        patch_u32(code, pt.off + 4, vaddr / 4294967296)
+    }
+
+    total_size = elf_hdr + len(code) + len(rodata)
+    elf = []
+
+    # === Elf64_Ehdr (64 bytes) ===
+    e_bytes(elf, [127, 69, 76, 70, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]) # Magic \x7fELF, 64-bit, LE
+    e_u16(elf, 2)                      # e_type = ET_EXEC
+    e_u16(elf, 62)                     # e_machine = EM_X86_64
+    e_u32(elf, 1)                      # e_version = 1
+    e_u64(elf, elf_base + elf_hdr)     # e_entry
+    e_u64(elf, 64)                     # e_phoff
+    e_u64(elf, 0)                      # e_shoff
+    e_u32(elf, 0)                      # e_flags
+    e_u16(elf, 64)                     # e_ehsize
+    e_u16(elf, 56)                     # e_phentsize
+    e_u16(elf, 1)                      # e_phnum
+    e_u16(elf, 0)                      # e_shentsize
+    e_u16(elf, 0)                      # e_shnum
+    e_u16(elf, 0)                      # e_shstrndx
+
+    # === Elf64_Phdr (56 bytes) ===
+    e_u32(elf, 1)                      # p_type = PT_LOAD
+    e_u32(elf, 5)                      # p_flags = PF_R | PF_X
+    e_u64(elf, 0)                      # p_offset
+    e_u64(elf, elf_base)               # p_vaddr
+    e_u64(elf, elf_base)               # p_paddr
+    e_u64(elf, total_size)             # p_filesz
+    e_u64(elf, total_size)             # p_memsz
+    e_u64(elf, 4096)                   # p_align
+
+    # === Machine Code + Read-Only Data ===
+    e_bytes(elf, code)
+    e_bytes(elf, rodata)
+
+    fs.write_bytes(out_path, elf)
+    fs.chmod_exec(out_path)
+    return len(elf)
+}

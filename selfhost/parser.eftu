@@ -1,0 +1,621 @@
+# EftuScript Self-Hosted Parser (v0.2 — Full Compiler Edition)
+# 100% written in EftuScript!
+
+fn cur(p) {
+    return p.tokens[p.pos]
+}
+
+fn peek(p) {
+    if p.pos + 1 < len(p.tokens) {
+        return p.tokens[p.pos + 1]
+    }
+    return p.tokens[len(p.tokens) - 1]
+}
+
+fn advance(p) {
+    t = cur(p)
+    if p.pos + 1 < len(p.tokens) {
+        p.pos += 1
+    }
+    return t
+}
+
+fn expect(p, kind: str) {
+    t = cur(p)
+    if t.kind != kind {
+        throw "Parser error at line " + str(t.line) + ": expected " + kind + ", got " + t.kind + " ('" + t.lit + "')"
+    }
+    return advance(p)
+}
+
+fn skip_seps(p) {
+    while cur(p).kind == "NEWLINE" or cur(p).kind == "SEMICOLON" {
+        advance(p)
+    }
+}
+
+fn parse_prop_name(p) -> str {
+    t = cur(p)
+    if t.kind == "IDENT" or t.kind == "MATCH" or t.kind == "IMPL" or t.kind == "AS" or t.kind == "IN" or t.kind == "FOR" or t.kind == "IF" or t.kind == "ELSE" or t.kind == "RETURN" or t.kind == "TRUE" or t.kind == "FALSE" or t.kind == "NIL" or t.kind == "STRUCT" or t.kind == "TRY" or t.kind == "CATCH" or t.kind == "THROW" or t.kind == "FN" or t.kind == "CONST" or t.kind == "AND" or t.kind == "OR" or t.kind == "NOT" or t.kind == "IMPORT" or t.kind == "WHILE" or t.kind == "BREAK" or t.kind == "CONTINUE" {
+        return advance(p).lit
+    }
+    throw "Parser error at line " + str(t.line) + ": expected property name, got " + t.kind + " ('" + t.lit + "')"
+}
+
+fn parse(tokens: list) {
+    p = {"tokens": tokens, "pos": 0}
+    stmts = []
+    skip_seps(p)
+    while cur(p).kind != "EOF" {
+        stmts.push(parse_stmt(p))
+        skip_seps(p)
+    }
+    return {"kind": "Program", "stmts": stmts}
+}
+
+fn parse_block(p) {
+    expect(p, "LBRACE")
+    stmts = []
+    skip_seps(p)
+    while cur(p).kind != "RBRACE" and cur(p).kind != "EOF" {
+        stmts.push(parse_stmt(p))
+        skip_seps(p)
+    }
+    expect(p, "RBRACE")
+    return stmts
+}
+
+fn parse_stmt(p) {
+    t = cur(p)
+    if t.kind == "IMPORT" {
+        advance(p)
+        pt = advance(p)
+        alias = ""
+        if cur(p).kind == "AS" {
+            advance(p)
+            alias = expect(p, "IDENT").lit
+        }
+        return {"kind": "Import", "path": pt.lit, "alias": alias}
+    }
+    if t.kind == "CONST" {
+        advance(p)
+        name = expect(p, "IDENT").lit
+        vtype = ""
+        if cur(p).kind == "COLON" {
+            advance(p)
+            vtype = expect(p, "IDENT").lit
+        }
+        expect(p, "ASSIGN")
+        val = parse_expr(p, true)
+        return {"kind": "Assign", "name": name, "op": "=", "is_const": true, "vtype": vtype, "value": val}
+    }
+    if t.kind == "FN" {
+        return parse_fn(p)
+    }
+    if t.kind == "IMPL" {
+        advance(p)
+        target = expect(p, "IDENT").lit
+        expect(p, "LBRACE")
+        methods = []
+        skip_seps(p)
+        while cur(p).kind != "RBRACE" and cur(p).kind != "EOF" {
+            methods.push(parse_fn(p))
+            skip_seps(p)
+        }
+        expect(p, "RBRACE")
+        return {"kind": "Impl", "target": target, "methods": methods}
+    }
+    if t.kind == "MATCH" {
+        return parse_match(p)
+    }
+    if t.kind == "STRUCT" {
+        advance(p)
+        sname = expect(p, "IDENT").lit
+        expect(p, "LBRACE")
+        fields = []
+        skip_seps(p)
+        while cur(p).kind != "RBRACE" and cur(p).kind != "EOF" {
+            fname = expect(p, "IDENT").lit
+            if cur(p).kind == "COLON" {
+                advance(p)
+                expect(p, "IDENT")
+            }
+            fields.push(fname)
+            if cur(p).kind == "COMMA" {
+                advance(p)
+            }
+            skip_seps(p)
+        }
+        expect(p, "RBRACE")
+        return {"kind": "Struct", "name": sname, "fields": fields}
+    }
+    if t.kind == "IF" {
+        return parse_if(p)
+    }
+    if t.kind == "WHILE" {
+        advance(p)
+        cond = parse_expr(p, false)
+        body = parse_block(p)
+        return {"kind": "While", "cond": cond, "body": body}
+    }
+    if t.kind == "FOR" {
+        advance(p)
+        iter = expect(p, "IDENT").lit
+        iter2 = ""
+        if cur(p).kind == "COMMA" {
+            advance(p)
+            iter2 = expect(p, "IDENT").lit
+        }
+        expect(p, "IN")
+        iterable = parse_expr(p, false)
+        body = parse_block(p)
+        return {"kind": "For", "iter": iter, "iter2": iter2, "iterable": iterable, "body": body}
+    }
+    if t.kind == "BREAK" {
+        advance(p)
+        return {"kind": "Break"}
+    }
+    if t.kind == "CONTINUE" {
+        advance(p)
+        return {"kind": "Continue"}
+    }
+    if t.kind == "RETURN" {
+        advance(p)
+        if cur(p).kind == "NEWLINE" or cur(p).kind == "RBRACE" or cur(p).kind == "EOF" {
+            return {"kind": "Return", "value": nil}
+        }
+        return {"kind": "Return", "value": parse_expr(p, true)}
+    }
+    if t.kind == "THROW" {
+        advance(p)
+        return {"kind": "Throw", "value": parse_expr(p, true)}
+    }
+    if t.kind == "TRY" {
+        advance(p)
+        try_body = parse_block(p)
+        expect(p, "CATCH")
+        cvar = ""
+        if cur(p).kind == "IDENT" {
+            cvar = advance(p).lit
+        }
+        catch_body = parse_block(p)
+        return {"kind": "TryCatch", "try": try_body, "var": cvar, "catch": catch_body}
+    }
+
+    if t.kind == "IDENT" {
+        nk = peek(p).kind
+        if nk == "COMMA" {
+            names = [advance(p).lit]
+            while cur(p).kind == "COMMA" {
+                advance(p)
+                names.push(expect(p, "IDENT").lit)
+            }
+            expect(p, "ASSIGN")
+            val = parse_expr(p, true)
+            return {"kind": "DestructAssign", "names": names, "value": val}
+        }
+        if nk == "COLON" {
+            name = advance(p).lit
+            advance(p)
+            vtype = expect(p, "IDENT").lit
+            expect(p, "ASSIGN")
+            val = parse_expr(p, true)
+            return {"kind": "Assign", "name": name, "op": "=", "is_const": false, "vtype": vtype, "value": val}
+        }
+        if nk == "ASSIGN" or nk == "PLUS_EQ" or nk == "MINUS_EQ" or nk == "STAR_EQ" or nk == "SLASH_EQ" {
+            name = advance(p).lit
+            op = advance(p).lit
+            val = parse_expr(p, true)
+            return {"kind": "Assign", "name": name, "op": op, "is_const": false, "vtype": "", "value": val}
+        }
+    }
+
+    expr = parse_expr(p, true)
+    if cur(p).kind == "ASSIGN" or cur(p).kind == "PLUS_EQ" or cur(p).kind == "MINUS_EQ" or cur(p).kind == "STAR_EQ" or cur(p).kind == "SLASH_EQ" {
+        op = advance(p).lit
+        val = parse_expr(p, true)
+        return {"kind": "TargetAssign", "target": expr, "op": op, "value": val}
+    }
+    return {"kind": "ExprStmt", "expr": expr}
+}
+
+fn parse_fn(p) {
+    expect(p, "FN")
+    name = expect(p, "IDENT").lit
+    expect(p, "LPAREN")
+    params = []
+    ptypes = []
+    defaults = []
+    if cur(p).kind != "RPAREN" {
+        while true {
+            pname = expect(p, "IDENT").lit
+            pt = ""
+            if cur(p).kind == "COLON" {
+                advance(p)
+                pt = expect(p, "IDENT").lit
+            }
+            defv = nil
+            if cur(p).kind == "ASSIGN" {
+                advance(p)
+                defv = parse_expr(p, true)
+            }
+            params.push(pname)
+            ptypes.push(pt)
+            defaults.push(defv)
+            if cur(p).kind == "COMMA" {
+                advance(p)
+            } else {
+                break
+            }
+        }
+    }
+    expect(p, "RPAREN")
+    rtype = ""
+    if cur(p).kind == "ARROW" {
+        advance(p)
+        rtype = expect(p, "IDENT").lit
+    }
+    if cur(p).kind == "ASSIGN" {
+        advance(p)
+        expr = parse_expr(p, true)
+        return {"kind": "FnDef", "name": name, "params": params, "param_types": ptypes, "defaults": defaults, "ret_type": rtype, "body": [{"kind": "Return", "value": expr}]}
+    }
+    body = parse_block(p)
+    return {"kind": "FnDef", "name": name, "params": params, "param_types": ptypes, "defaults": defaults, "ret_type": rtype, "body": body}
+}
+
+fn parse_match(p) {
+    expect(p, "MATCH")
+    subj = parse_expr(p, false)
+    expect(p, "LBRACE")
+    arms = []
+    skip_seps(p)
+    while cur(p).kind != "RBRACE" and cur(p).kind != "EOF" {
+        pats = []
+        if cur(p).kind == "IDENT" and cur(p).lit == "_" {
+            advance(p)
+        } else {
+            while true {
+                pats.push(parse_expr(p, false))
+                if cur(p).kind == "COMMA" {
+                    advance(p)
+                } else {
+                    break
+                }
+            }
+        }
+        expect(p, "FAT_ARROW")
+        body = []
+        if cur(p).kind == "LBRACE" {
+            body = parse_block(p)
+        } else {
+            body = [parse_stmt(p)]
+        }
+        arms.push({"pats": pats, "body": body})
+        if cur(p).kind == "COMMA" { advance(p) }
+        skip_seps(p)
+    }
+    expect(p, "RBRACE")
+    return {"kind": "Match", "expr": subj, "arms": arms}
+}
+
+fn parse_if(p) {
+    expect(p, "IF")
+    cond = parse_expr(p, false)
+    then_body = parse_block(p)
+    else_body = nil
+    # Support else on same line OR on next line!
+    look = p.pos
+    while look < len(p.tokens) and p.tokens[look].kind == "NEWLINE" {
+        look += 1
+    }
+    if look < len(p.tokens) and p.tokens[look].kind == "ELSE" {
+        p.pos = look
+    }
+    if cur(p).kind == "ELSE" {
+        advance(p)
+        if cur(p).kind == "IF" {
+            else_body = [parse_if(p)]
+        } else {
+            else_body = parse_block(p)
+        }
+    }
+    return {"kind": "If", "cond": cond, "then": then_body, "else": else_body}
+}
+
+fn parse_expr(p, allow_block: bool) {
+    cond = parse_or(p, allow_block)
+    if cur(p).kind == "QUESTION" {
+        advance(p)
+        t_val = parse_expr(p, allow_block)
+        expect(p, "COLON")
+        f_val = parse_expr(p, allow_block)
+        return {"kind": "Ternary", "cond": cond, "then": t_val, "else": f_val}
+    }
+    return cond
+}
+
+fn parse_or(p, allow_block: bool) {
+    left = parse_and(p, allow_block)
+    while cur(p).kind == "OR" {
+        op = advance(p).lit
+        right = parse_and(p, allow_block)
+        left = {"kind": "Binary", "op": op, "left": left, "right": right}
+    }
+    return left
+}
+
+fn parse_and(p, allow_block: bool) {
+    left = parse_eq(p, allow_block)
+    while cur(p).kind == "AND" {
+        op = advance(p).lit
+        right = parse_eq(p, allow_block)
+        left = {"kind": "Binary", "op": op, "left": left, "right": right}
+    }
+    return left
+}
+
+fn parse_eq(p, allow_block: bool) {
+    left = parse_cmp(p, allow_block)
+    while cur(p).kind == "EQ" or cur(p).kind == "NEQ" {
+        op = advance(p).lit
+        right = parse_cmp(p, allow_block)
+        left = {"kind": "Binary", "op": op, "left": left, "right": right}
+    }
+    return left
+}
+
+fn parse_cmp(p, allow_block: bool) {
+    left = parse_range(p, allow_block)
+    while cur(p).kind == "LT" or cur(p).kind == "LTE" or cur(p).kind == "GT" or cur(p).kind == "GTE" {
+        op = advance(p).lit
+        right = parse_range(p, allow_block)
+        left = {"kind": "Binary", "op": op, "left": left, "right": right}
+    }
+    return left
+}
+
+fn parse_range(p, allow_block: bool) {
+    left = parse_bit(p, allow_block)
+    if cur(p).kind == "DOTDOT" {
+        advance(p)
+        right = parse_bit(p, allow_block)
+        return {"kind": "Range", "start": left, "end": right, "excl": false}
+    }
+    if cur(p).kind == "DOTDOT_LT" {
+        advance(p)
+        right = parse_bit(p, allow_block)
+        return {"kind": "Range", "start": left, "end": right, "excl": true}
+    }
+    return left
+}
+
+fn parse_bit(p, allow_block: bool) {
+    left = parse_shift(p, allow_block)
+    while cur(p).kind == "BIT_AND" or cur(p).kind == "BIT_XOR" or cur(p).kind == "PIPE" {
+        op = advance(p).lit
+        right = parse_shift(p, allow_block)
+        left = {"kind": "Binary", "op": op, "left": left, "right": right}
+    }
+    return left
+}
+
+fn parse_shift(p, allow_block: bool) {
+    left = parse_add(p, allow_block)
+    while cur(p).kind == "SHL" or cur(p).kind == "SHR" {
+        op = advance(p).lit
+        right = parse_add(p, allow_block)
+        left = {"kind": "Binary", "op": op, "left": left, "right": right}
+    }
+    return left
+}
+
+fn parse_add(p, allow_block: bool) {
+    left = parse_mul(p, allow_block)
+    while cur(p).kind == "PLUS" or cur(p).kind == "MINUS" {
+        op = advance(p).lit
+        right = parse_mul(p, allow_block)
+        left = {"kind": "Binary", "op": op, "left": left, "right": right}
+    }
+    return left
+}
+
+fn parse_mul(p, allow_block: bool) {
+    left = parse_unary(p, allow_block)
+    while cur(p).kind == "STAR" or cur(p).kind == "SLASH" or cur(p).kind == "FLOOR_DIV" or cur(p).kind == "PERCENT" {
+        op = advance(p).lit
+        right = parse_unary(p, allow_block)
+        left = {"kind": "Binary", "op": op, "left": left, "right": right}
+    }
+    return left
+}
+
+fn parse_unary(p, allow_block: bool) {
+    if cur(p).kind == "MINUS" or cur(p).kind == "NOT" {
+        op = advance(p).lit
+        right = parse_unary(p, allow_block)
+        return {"kind": "Unary", "op": op, "right": right}
+    }
+    return parse_postfix(p, allow_block)
+}
+
+fn parse_postfix(p, allow_block: bool) {
+    node = parse_primary(p)
+    while true {
+        if cur(p).kind == "LPAREN" {
+            advance(p)
+            args = []
+            if cur(p).kind != "RPAREN" {
+                while true {
+                    args.push(parse_expr(p, true))
+                    if cur(p).kind == "COMMA" {
+                        advance(p)
+                    } else {
+                        break
+                    }
+                }
+            }
+            expect(p, "RPAREN")
+            node = {"kind": "Call", "callee": node, "args": args}
+        } else if cur(p).kind == "LBRACKET" {
+            advance(p)
+            idx = parse_expr(p, true)
+            expect(p, "RBRACKET")
+            node = {"kind": "Index", "left": node, "index": idx}
+        } else if cur(p).kind == "DOT" {
+            advance(p)
+            method = parse_prop_name(p)
+            if allow_block and cur(p).kind == "LBRACE" {
+                advance(p)
+                bparam = ""
+                if cur(p).kind == "PIPE" {
+                    advance(p)
+                    bparam = expect(p, "IDENT").lit
+                    expect(p, "PIPE")
+                }
+                stmts = []
+                skip_seps(p)
+                while cur(p).kind != "RBRACE" and cur(p).kind != "EOF" {
+                    stmts.push(parse_stmt(p))
+                    skip_seps(p)
+                }
+                expect(p, "RBRACE")
+                node = {"kind": "MethodBlock", "object": node, "method": method, "param": bparam, "body": stmts}
+            } else {
+                node = {"kind": "Member", "object": node, "prop": method}
+            }
+        } else {
+            break
+        }
+    }
+    return node
+}
+
+fn parse_primary(p) {
+    t = cur(p)
+    if t.kind == "INT" {
+        advance(p)
+        return {"kind": "Int", "val": int(t.lit)}
+    }
+    if t.kind == "FLOAT" {
+        advance(p)
+        return {"kind": "Float", "raw": t.lit}
+    }
+    if t.kind == "STRING" {
+        advance(p)
+        return {"kind": "Str", "val": t.lit, "raw": false}
+    }
+    if t.kind == "RAW_STRING" {
+        advance(p)
+        return {"kind": "Str", "val": t.lit, "raw": true}
+    }
+    if t.kind == "TRUE" {
+        advance(p)
+        return {"kind": "Bool", "val": true}
+    }
+    if t.kind == "FALSE" {
+        advance(p)
+        return {"kind": "Bool", "val": false}
+    }
+    if t.kind == "NIL" {
+        advance(p)
+        return {"kind": "Nil"}
+    }
+    if t.kind == "MATCH" {
+        return parse_match(p)
+    }
+    if t.kind == "FN" {
+        advance(p)
+        expect(p, "LPAREN")
+        params = []
+        if cur(p).kind != "RPAREN" {
+            while true {
+                pname = expect(p, "IDENT").lit
+                if cur(p).kind == "COLON" { advance(p); expect(p, "IDENT") }
+                params.push(pname)
+                if cur(p).kind == "COMMA" { advance(p) } else { break }
+            }
+        }
+        expect(p, "RPAREN")
+        if cur(p).kind == "ARROW" { advance(p); expect(p, "IDENT") }
+        if cur(p).kind == "ASSIGN" {
+            advance(p)
+            expr = parse_expr(p, true)
+            return {"kind": "Lambda", "params": params, "body": [{"kind": "Return", "value": expr}]}
+        }
+        return {"kind": "Lambda", "params": params, "body": parse_block(p)}
+    }
+    if t.kind == "PIPE" {
+        advance(p)
+        params = []
+        if cur(p).kind != "PIPE" {
+            while true {
+                params.push(expect(p, "IDENT").lit)
+                if cur(p).kind == "COMMA" { advance(p) } else { break }
+            }
+        }
+        expect(p, "PIPE")
+        if cur(p).kind == "LBRACE" {
+            return {"kind": "Lambda", "params": params, "body": parse_block(p)}
+        }
+        return {"kind": "Lambda", "params": params, "body": [{"kind": "Return", "value": parse_expr(p, true)}]}
+    }
+    if t.kind == "IDENT" {
+        advance(p)
+        return {"kind": "Ident", "name": t.lit}
+    }
+    if t.kind == "LPAREN" {
+        advance(p)
+        e = parse_expr(p, true)
+        expect(p, "RPAREN")
+        return e
+    }
+    if t.kind == "LBRACKET" {
+        advance(p)
+        elems = []
+        skip_seps(p)
+        if cur(p).kind != "RBRACKET" {
+            while true {
+                elems.push(parse_expr(p, true))
+                skip_seps(p)
+                if cur(p).kind == "COMMA" {
+                    advance(p)
+                    skip_seps(p)
+                    if cur(p).kind == "RBRACKET" {
+                        break
+                    }
+                } else {
+                    break
+                }
+            }
+        }
+        expect(p, "RBRACKET")
+        return {"kind": "List", "elems": elems}
+    }
+    if t.kind == "LBRACE" {
+        advance(p)
+        pairs = []
+        skip_seps(p)
+        if cur(p).kind != "RBRACE" {
+            while true {
+                k = parse_expr(p, true)
+                expect(p, "COLON")
+                v = parse_expr(p, true)
+                pairs.push({"key": k, "val": v})
+                skip_seps(p)
+                if cur(p).kind == "COMMA" {
+                    advance(p)
+                    skip_seps(p)
+                    if cur(p).kind == "RBRACE" {
+                        break
+                    }
+                } else {
+                    break
+                }
+            }
+        }
+        expect(p, "RBRACE")
+        return {"kind": "Map", "pairs": pairs}
+    }
+    throw "Parser error at line " + str(t.line) + ": unexpected token " + t.kind + " ('" + t.lit + "')"
+}

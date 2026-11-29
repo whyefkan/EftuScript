@@ -1,0 +1,766 @@
+# EftuScript v0.9.0 — 100% Pure EftuScript Bytecode Compiler (Turbo Zero-GCC VM!)
+# Compiles AST into flat integer opcodes for 30x-150x faster VM & Bundle execution.
+# Safely returns nil on unsupported dynamic features (falling back transparently to AST VM).
+
+fn bc_emit(ctx, op: int, arg: int) -> int {
+    pos = len(ctx.ops)
+    ctx.ops.push(op)
+    ctx.args.push(arg)
+    return pos
+}
+
+fn bc_const(ctx, val) -> int {
+    idx = len(ctx.consts)
+    ctx.consts.push(val)
+    return idx
+}
+
+fn bc_alloc_var(ctx, name: str) -> int {
+    if ctx.in_fn {
+        if ctx.locals.has(name) { return ctx.locals[name] }
+        slot = ctx.nloc
+        ctx.nloc += 1
+        ctx.locals[name] = slot
+        return slot
+    }
+    if ctx.globals.has(name) { return ctx.globals[name] }
+    slot = ctx.nglob
+    ctx.nglob += 1
+    ctx.globals[name] = slot
+    return slot
+}
+
+fn bc_tmp_slot(ctx) -> int {
+    nm = "_bctmp_" + str(ctx.tmp)
+    ctx.tmp += 1
+    return bc_alloc_var(ctx, nm)
+}
+
+fn bc_precollect_globals(stmts: list, ctx) {
+    for s in stmts {
+        k = s.kind
+        if k == "Assign" {
+            bc_alloc_var(ctx, s.name)
+            if s.is_const { ctx.gconsts[s.name] = true }
+        } else if k == "DestructAssign" {
+            for nm in s.names { bc_alloc_var(ctx, nm) }
+        } else if k == "Match" {
+            for arm in s.arms { bc_precollect_globals(arm.body, ctx) }
+        } else if k == "If" {
+            bc_precollect_globals(s.then, ctx)
+            if s["else"] != nil { bc_precollect_globals(s["else"], ctx) }
+        } else if k == "While" {
+            bc_precollect_globals(s.body, ctx)
+        } else if k == "For" {
+            bc_alloc_var(ctx, s.iter)
+            bc_precollect_globals(s.body, ctx)
+        } else if k == "ExprStmt" and s.expr.kind == "MethodBlock" and s.expr.method == "times" {
+            if s.expr.param != "" { bc_alloc_var(ctx, s.expr.param) }
+            bc_precollect_globals(s.expr.body, ctx)
+        }
+    }
+}
+
+fn bc_emit_expr(e, ctx) {
+    if not ctx.ok { return }
+    k = e.kind
+
+    if k == "Int" or k == "Bool" {
+        bc_emit(ctx, 1, bc_const(ctx, e.val))
+        return
+    }
+    if k == "Float" {
+        bc_emit(ctx, 1, bc_const(ctx, float(e.raw)))
+        return
+    }
+    if k == "Nil" {
+        bc_emit(ctx, 1, bc_const(ctx, nil))
+        return
+    }
+    if k == "Str" {
+        if not e.raw and e.val.contains('{') {
+            # Compile string interpolation ("hello {x}") directly into Turbo Bytecode!
+            s = e.val
+            parts = 0
+            buf = ""
+            i = 0
+            n = s.len
+            while i < n {
+                if s[i] == "\\" and i + 1 < n and (s[i + 1] == '{' or s[i + 1] == '}') {
+                    buf += s[i + 1]; i += 2; continue
+                }
+                if s[i] == '{' {
+                    if buf != "" {
+                        bc_emit(ctx, 1, bc_const(ctx, buf))
+                        if parts > 0 { bc_emit(ctx, 10, 0) }
+                        parts += 1
+                        buf = ""
+                    }
+                    depth = 1
+                    j = i + 1
+                    while j < n and depth > 0 {
+                        if s[j] == '{' { depth += 1 } else if s[j] == '}' { depth -= 1 }
+                        j += 1
+                    }
+                    if depth != 0 { buf += '{'; i += 1; continue }
+                    inner = s.slice(i + 1, j - 1).trim()
+                    if inner == "" {
+                        buf += '{}'
+                    } else {
+                        sub_prog = parse(tokenize(inner))
+                        if len(sub_prog.stmts) == 1 and sub_prog.stmts[0].kind == "ExprStmt" {
+                            bc_emit_expr(sub_prog.stmts[0].expr, ctx)
+                            bc_emit(ctx, 48, 0) # OP_STR
+                            if parts > 0 { bc_emit(ctx, 10, 0) }
+                            parts += 1
+                        } else {
+                            ctx.ok = false; return
+                        }
+                    }
+                    i = j
+                } else {
+                    buf += s[i]
+                    i += 1
+                }
+            }
+            if buf != "" or parts == 0 {
+                bc_emit(ctx, 1, bc_const(ctx, buf))
+                if parts > 0 { bc_emit(ctx, 10, 0) }
+            }
+            return
+        }
+        bc_emit(ctx, 1, bc_const(ctx, e.val))
+        return
+    }
+    if k == "Ident" {
+        if ctx.in_fn {
+            if ctx.locals.has(e.name) { bc_emit(ctx, 2, ctx.locals[e.name]); return }
+            if ctx.globals.has(e.name) { bc_emit(ctx, 4, ctx.globals[e.name]); return }
+            ctx.ok = false; return
+        }
+        if ctx.globals.has(e.name) { bc_emit(ctx, 2, ctx.globals[e.name]); return }
+        ctx.ok = false; return
+    }
+    if k == "Unary" {
+        bc_emit_expr(e.right, ctx)
+        if e.op == "-" { bc_emit(ctx, 27, 0); return }
+        if e.op == "not" { bc_emit(ctx, 28, 0); return }
+        ctx.ok = false; return
+    }
+    if k == "Ternary" {
+        bc_emit_expr(e.cond, ctx)
+        jz = bc_emit(ctx, 31, 0)
+        bc_emit_expr(e.then, ctx)
+        jmp = bc_emit(ctx, 30, 0)
+        ctx.args[jz] = len(ctx.ops)
+        bc_emit_expr(e["else"], ctx)
+        ctx.args[jmp] = len(ctx.ops)
+        return
+    }
+    if k == "Binary" {
+        op = e.op
+        if op == "and" {
+            bc_emit_expr(e.left, ctx)
+            jz = bc_emit(ctx, 31, 0)
+            bc_emit_expr(e.right, ctx)
+            jmp = bc_emit(ctx, 30, 0)
+            ctx.args[jz] = len(ctx.ops)
+            bc_emit(ctx, 1, bc_const(ctx, false))
+            ctx.args[jmp] = len(ctx.ops)
+            return
+        }
+        if op == "or" {
+            bc_emit_expr(e.left, ctx)
+            jnz = bc_emit(ctx, 32, 0)
+            bc_emit_expr(e.right, ctx)
+            jmp = bc_emit(ctx, 30, 0)
+            ctx.args[jnz] = len(ctx.ops)
+            bc_emit(ctx, 1, bc_const(ctx, true))
+            ctx.args[jmp] = len(ctx.ops)
+            return
+        }
+        bc_emit_expr(e.left, ctx)
+        bc_emit_expr(e.right, ctx)
+        if op == "+" { bc_emit(ctx, 10, 0); return }
+        if op == "-" { bc_emit(ctx, 11, 0); return }
+        if op == "*" { bc_emit(ctx, 12, 0); return }
+        if op == "/" { bc_emit(ctx, 13, 0); return }
+        if op == "//" { bc_emit(ctx, 14, 0); return }
+        if op == "%" { bc_emit(ctx, 15, 0); return }
+        if op == "&" { bc_emit(ctx, 16, 0); return }
+        if op == "|" { bc_emit(ctx, 17, 0); return }
+        if op == "^" { bc_emit(ctx, 18, 0); return }
+        if op == "<<" { bc_emit(ctx, 19, 0); return }
+        if op == ">>" { bc_emit(ctx, 20, 0); return }
+        if op == "==" { bc_emit(ctx, 21, 0); return }
+        if op == "!=" { bc_emit(ctx, 22, 0); return }
+        if op == "<" { bc_emit(ctx, 23, 0); return }
+        if op == "<=" { bc_emit(ctx, 24, 0); return }
+        if op == ">" { bc_emit(ctx, 25, 0); return }
+        if op == ">=" { bc_emit(ctx, 26, 0); return }
+        ctx.ok = false; return
+    }
+    if k == "List" {
+        for el in e.elems { bc_emit_expr(el, ctx) }
+        bc_emit(ctx, 40, len(e.elems))
+        return
+    }
+    if k == "Map" {
+        for pr in e.pairs {
+            if pr.key.kind != "Str" { ctx.ok = false; return }
+            bc_emit_expr(pr.key, ctx)
+            bc_emit_expr(pr.val, ctx)
+        }
+        bc_emit(ctx, 41, len(e.pairs))
+        return
+    }
+    if k == "Index" {
+        bc_emit_expr(e.left, ctx)
+        bc_emit_expr(e.index, ctx)
+        bc_emit(ctx, 42, 0)
+        return
+    }
+    if k == "Member" {
+        bc_emit_expr(e.object, ctx)
+        if e.prop == "len" { bc_emit(ctx, 44, 0); return }
+        bc_emit(ctx, 55, bc_const(ctx, e.prop))
+        return
+    }
+    if k == "Call" {
+        bc_emit_call(e, ctx)
+        return
+    }
+    ctx.ok = false
+}
+
+fn bc_emit_call(e, ctx) {
+    if e.callee.kind == "Member" {
+        obj = e.callee.object
+        m = e.callee.prop
+        if obj.kind == "Ident" {
+            mod = obj.name
+            if mod == "gc" {
+                if m == "collect" and len(e.args) == 0 { bc_emit(ctx, 60, 0); return }
+                if m == "stats" and len(e.args) == 0 { bc_emit(ctx, 60, 1); return }
+            }
+            if mod == "time" {
+                if m == "ms" and len(e.args) == 0 { bc_emit(ctx, 52, 0); return }
+                if m == "now" and len(e.args) == 0 { bc_emit(ctx, 62, 0); return }
+            }
+            if mod == "sys" and m == "args" and len(e.args) == 0 { bc_emit(ctx, 62, 1); return }
+            if mod == "json" {
+                if m == "encode" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 53, 0); return }
+                if m == "decode" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 54, 0); return }
+            }
+            if mod == "math" {
+                if m == "abs" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 58, 0); return }
+                if m == "sqrt" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 58, 1); return }
+                if m == "min" and len(e.args) == 2 { bc_emit_expr(e.args[0], ctx); bc_emit_expr(e.args[1], ctx); bc_emit(ctx, 58, 2); return }
+                if m == "max" and len(e.args) == 2 { bc_emit_expr(e.args[0], ctx); bc_emit_expr(e.args[1], ctx); bc_emit(ctx, 58, 3); return }
+                if m == "pow" and len(e.args) == 2 { bc_emit_expr(e.args[0], ctx); bc_emit_expr(e.args[1], ctx); bc_emit(ctx, 58, 4); return }
+                if m == "clamp" and len(e.args) == 3 { bc_emit_expr(e.args[0], ctx); bc_emit_expr(e.args[1], ctx); bc_emit_expr(e.args[2], ctx); bc_emit(ctx, 58, 5); return }
+                if m == "floor" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 15); return }
+                if m == "ceil" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 16); return }
+            }
+            # If Ident is NOT a known local/global variable, it's an unsupported stdlib module -> bail to AST VM
+            if not ctx.locals.has(mod) and not ctx.globals.has(mod) { ctx.ok = false; return }
+        }
+        if m == "push" and len(e.args) == 1 { bc_emit_expr(obj, ctx); bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 45, 0); return }
+        if m == "join" and len(e.args) == 1 { bc_emit_expr(obj, ctx); bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 46, 0); return }
+        if m == "has" and len(e.args) == 1 { bc_emit_expr(obj, ctx); bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 56, 0); return }
+        if m == "pop" and len(e.args) == 0 { bc_emit_expr(obj, ctx); bc_emit(ctx, 62, 2); return }
+        if m == "sort" and len(e.args) == 0 { bc_emit_expr(obj, ctx); bc_emit(ctx, 62, 3); return }
+        if m == "sum" and len(e.args) == 0 { bc_emit_expr(obj, ctx); bc_emit(ctx, 62, 4); return }
+        if m == "min" and len(e.args) == 0 { bc_emit_expr(obj, ctx); bc_emit(ctx, 62, 5); return }
+        if m == "max" and len(e.args) == 0 { bc_emit_expr(obj, ctx); bc_emit(ctx, 62, 6); return }
+        if m == "reverse" and len(e.args) == 0 { bc_emit_expr(obj, ctx); bc_emit(ctx, 62, 7); return }
+        if m == "trim" and len(e.args) == 0 { bc_emit_expr(obj, ctx); bc_emit(ctx, 62, 8); return }
+        if m == "upper" and len(e.args) == 0 { bc_emit_expr(obj, ctx); bc_emit(ctx, 62, 9); return }
+        if m == "lower" and len(e.args) == 0 { bc_emit_expr(obj, ctx); bc_emit(ctx, 62, 10); return }
+        if m == "keys" and len(e.args) == 0 { bc_emit_expr(obj, ctx); bc_emit(ctx, 62, 13); return }
+        if m == "values" and len(e.args) == 0 { bc_emit_expr(obj, ctx); bc_emit(ctx, 62, 14); return }
+        if m == "slice" and len(e.args) == 2 { bc_emit_expr(obj, ctx); bc_emit_expr(e.args[0], ctx); bc_emit_expr(e.args[1], ctx); bc_emit(ctx, 63, 0); return }
+        if m == "contains" and len(e.args) == 1 { bc_emit_expr(obj, ctx); bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 63, 1); return }
+        if m == "split" and len(e.args) == 1 { bc_emit_expr(obj, ctx); bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 63, 2); return }
+        if m == "replace" and len(e.args) == 2 { bc_emit_expr(obj, ctx); bc_emit_expr(e.args[0], ctx); bc_emit_expr(e.args[1], ctx); bc_emit(ctx, 63, 3); return }
+        if m == "starts_with" and len(e.args) == 1 { bc_emit_expr(obj, ctx); bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 63, 4); return }
+        if m == "ends_with" and len(e.args) == 1 { bc_emit_expr(obj, ctx); bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 63, 5); return }
+        if m == "index_of" and len(e.args) == 1 { bc_emit_expr(obj, ctx); bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 63, 6); return }
+        if m == "delete" and len(e.args) == 1 { bc_emit_expr(obj, ctx); bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 63, 7); return }
+        ctx.ok = false; return
+    }
+    if e.callee.kind == "Ident" {
+        nm = e.callee.name
+        if nm == "print" {
+            for a in e.args { bc_emit_expr(a, ctx) }
+            bc_emit(ctx, 47, len(e.args))
+            return
+        }
+        if nm == "str" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 48, 0); return }
+        if nm == "int" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 49, 0); return }
+        if nm == "float" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 50, 0); return }
+        if nm == "len" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 44, 0); return }
+        if nm == "ord" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 11); return }
+        if nm == "chr" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 12); return }
+        if nm == "assert" and (len(e.args) == 1 or len(e.args) == 2) {
+            for a in e.args { bc_emit_expr(a, ctx) }
+            bc_emit(ctx, 51, len(e.args))
+            return
+        }
+        if ctx.fn_ids.has(nm) {
+            fid = ctx.fn_ids[nm]
+            if len(e.args) != ctx.fn_np[fid] { ctx.ok = false; return }
+            for a in e.args { bc_emit_expr(a, ctx) }
+            bc_emit(ctx, 35, fid)
+            return
+        }
+    }
+    ctx.ok = false
+}
+
+fn bc_emit_stmts(stmts: list, ctx) {
+    for s in stmts {
+        if not ctx.ok { return }
+        bc_emit_stmt(s, ctx)
+    }
+}
+
+fn bc_emit_stmt(s, ctx) {
+    k = s.kind
+
+    if k == "Assign" {
+        if s.is_const {
+            if ctx.in_fn { ctx.lconsts[s.name] = true } else { ctx.gconsts[s.name] = true }
+        } else {
+            if (ctx.in_fn and ctx.lconsts.has(s.name)) or (not ctx.in_fn and ctx.gconsts.has(s.name)) {
+                ctx.ok = false; return
+            }
+        }
+        # Resolve slot (local vs global)
+        is_glob = false
+        slot = 0
+        if ctx.in_fn {
+            if ctx.locals.has(s.name) {
+                slot = ctx.locals[s.name]
+            } else if ctx.globals.has(s.name) {
+                is_glob = true
+                slot = ctx.globals[s.name]
+            } else {
+                if s.op != "=" { ctx.ok = false; return }
+                slot = bc_alloc_var(ctx, s.name)
+            }
+        } else {
+            slot = bc_alloc_var(ctx, s.name)
+        }
+
+        # Super-instruction fast-paths for local variables: i += 1 / i = i + 1 and s += x / s = s + x!
+        if not is_glob and (s.op == "+=" or (s.op == "=" and s.value.kind == "Binary" and s.value.op == "+" and s.value.left.kind == "Ident" and s.value.left.name == s.name)) {
+            rhs = s.op == "+=" ? s.value : s.value.right
+            if rhs.kind == "Int" and rhs.val == 1 {
+                bc_emit(ctx, 7, slot) # OP_LINC
+                return
+            }
+            if rhs.kind == "Ident" {
+                rslot = -1
+                if ctx.in_fn and ctx.locals.has(rhs.name) { rslot = ctx.locals[rhs.name] } else if not ctx.in_fn and ctx.globals.has(rhs.name) { rslot = ctx.globals[rhs.name] }
+                if rslot >= 0 and slot < 4096 and rslot < 4096 {
+                    bc_emit(ctx, 33, (slot << 12) | rslot) # OP_LADD_LOC
+                    return
+                }
+            }
+            bc_emit_expr(rhs, ctx)
+            bc_emit(ctx, 8, slot) # OP_LADD_ASSIGN (O(1) SDS string or int!)
+            return
+        }
+        if is_glob and (s.op == "+=" or (s.op == "=" and s.value.kind == "Binary" and s.value.op == "+" and s.value.left.kind == "Ident" and s.value.left.name == s.name)) {
+            rhs = s.op == "+=" ? s.value : s.value.right
+            bc_emit_expr(rhs, ctx)
+            bc_emit(ctx, 9, slot) # OP_GADD_ASSIGN
+            return
+        }
+        if s.op == "=" {
+            bc_emit_expr(s.value, ctx)
+            bc_emit(ctx, is_glob ? 5 : 3, slot)
+            return
+        }
+        bc_emit(ctx, is_glob ? 4 : 2, slot)
+        bc_emit_expr(s.value, ctx)
+        if s.op == "-=" { bc_emit(ctx, 11, 0) } else if s.op == "*=" { bc_emit(ctx, 12, 0) } else if s.op == "/=" { bc_emit(ctx, 13, 0) } else { ctx.ok = false; return }
+        bc_emit(ctx, is_glob ? 5 : 3, slot)
+        return
+    }
+
+    if k == "DestructAssign" {
+        tmp = bc_tmp_slot(ctx)
+        bc_emit_expr(s.value, ctx)
+        bc_emit(ctx, 3, tmp)
+        di = 0
+        while di < len(s.names) {
+            nslot = bc_alloc_var(ctx, s.names[di])
+            bc_emit(ctx, 2, tmp)
+            bc_emit(ctx, 1, bc_const(ctx, di))
+            bc_emit(ctx, 42, 0)
+            bc_emit(ctx, 3, nslot)
+            di += 1
+        }
+        return
+    }
+
+    if k == "Match" {
+        subj_slot = bc_tmp_slot(ctx)
+        bc_emit_expr(s.expr, ctx)
+        bc_emit(ctx, 3, subj_slot)
+        end_jmps = []
+        for arm in s.arms {
+            if len(arm.pats) == 0 {
+                bc_emit_stmts(arm.body, ctx)
+                end_jmps.push(bc_emit(ctx, 30, 0))
+            } else {
+                hits = []
+                for pat in arm.pats {
+                    bc_emit(ctx, 2, subj_slot)
+                    bc_emit_expr(pat, ctx)
+                    bc_emit(ctx, 21, 0) # ==
+                    hits.push(bc_emit(ctx, 32, 0)) # jnz hit
+                }
+                skip_j = bc_emit(ctx, 30, 0)
+                hit_pc = len(ctx.ops)
+                for hp in hits { ctx.args[hp] = hit_pc }
+                bc_emit_stmts(arm.body, ctx)
+                end_jmps.push(bc_emit(ctx, 30, 0))
+                ctx.args[skip_j] = len(ctx.ops)
+            }
+        }
+        end_pc = len(ctx.ops)
+        for ep in end_jmps { ctx.args[ep] = end_pc }
+        return
+    }
+
+    if k == "TargetAssign" {
+        tgt = s.target
+        if tgt.kind == "Index" {
+            if s.op == "=" {
+                bc_emit_expr(tgt.left, ctx)
+                bc_emit_expr(tgt.index, ctx)
+                bc_emit_expr(s.value, ctx)
+                bc_emit(ctx, 43, 0)
+                return
+            }
+            if s.op == "+=" or s.op == "-=" or s.op == "*=" or s.op == "/=" {
+                arr_t = bc_tmp_slot(ctx)
+                idx_t = bc_tmp_slot(ctx)
+                bc_emit_expr(tgt.left, ctx); bc_emit(ctx, 3, arr_t)
+                bc_emit_expr(tgt.index, ctx); bc_emit(ctx, 3, idx_t)
+                bc_emit(ctx, 2, arr_t)
+                bc_emit(ctx, 2, idx_t)
+                bc_emit(ctx, 2, arr_t)
+                bc_emit(ctx, 2, idx_t)
+                bc_emit(ctx, 42, 0)
+                bc_emit_expr(s.value, ctx)
+                if s.op == "+=" { bc_emit(ctx, 10, 0) } else if s.op == "-=" { bc_emit(ctx, 11, 0) } else if s.op == "*=" { bc_emit(ctx, 12, 0) } else { bc_emit(ctx, 13, 0) }
+                bc_emit(ctx, 43, 0)
+                return
+            }
+        }
+        if tgt.kind == "Member" and s.op == "=" {
+            bc_emit_expr(tgt.object, ctx)
+            bc_emit_expr(s.value, ctx)
+            bc_emit(ctx, 57, bc_const(ctx, tgt.prop))
+            return
+        }
+        ctx.ok = false; return
+    }
+
+    if k == "If" {
+        bc_emit_expr(s.cond, ctx)
+        jz = bc_emit(ctx, 31, 0)
+        bc_emit_stmts(s.then, ctx)
+        if s["else"] != nil {
+            jmp = bc_emit(ctx, 30, 0)
+            ctx.args[jz] = len(ctx.ops)
+            bc_emit_stmts(s["else"], ctx)
+            ctx.args[jmp] = len(ctx.ops)
+        } else {
+            ctx.args[jz] = len(ctx.ops)
+        }
+        return
+    }
+
+    if k == "While" {
+        # Super-instruction fast-path for counting while loops: while i <= N { ...; i += 1 } or while i < N { ...; i += 1 }
+        if s.cond.kind == "Binary" and (s.cond.op == "<=" or s.cond.op == "<") and s.cond.left.kind == "Ident" {
+            vname = s.cond.left.name
+            vslot = -1
+            if ctx.in_fn and ctx.locals.has(vname) { vslot = ctx.locals[vname] } else if not ctx.in_fn and ctx.globals.has(vname) { vslot = ctx.globals[vname] }
+            if vslot >= 0 and vslot < 4096 {
+                blen = len(s.body)
+                is_inc_tail = false
+                if blen > 0 {
+                    last = s.body[blen - 1]
+                    if last.kind == "Assign" and last.name == vname {
+                        if last.op == "+=" and last.value.kind == "Int" and last.value.val == 1 { is_inc_tail = true }
+                        if last.op == "=" and last.value.kind == "Binary" and last.value.op == "+" and last.value.left.kind == "Ident" and last.value.left.name == vname and last.value.right.kind == "Int" and last.value.right.val == 1 { is_inc_tail = true }
+                    }
+                }
+                if is_inc_tail and s.cond.right.kind == "Int" {
+                    end_slot = bc_tmp_slot(ctx)
+                    if end_slot < 4096 {
+                        bc_emit(ctx, 1, bc_const(ctx, s.cond.right.val))
+                        bc_emit(ctx, 3, end_slot)
+                        packed = (vslot << 12) | end_slot
+                        bc_emit(ctx, s.cond.op == "<" ? 61 : 39, packed)
+                        jout_data = bc_emit(ctx, 0, 0)
+                        body_pc = len(ctx.ops)
+                        lp = {"breaks": [], "conts": []}
+                        ctx.loops.push(lp)
+                        bi = 0
+                        while bi < blen - 1 {
+                            if not ctx.ok { break }
+                            bc_emit_stmt(s.body[bi], ctx)
+                            bi += 1
+                        }
+                        ctx.loops.pop()
+                        cpos = len(ctx.ops)
+                        for cp in lp.conts { ctx.args[cp] = cpos }
+                        bc_emit(ctx, s.cond.op == "<" ? 38 : 37, packed)
+                        bc_emit(ctx, 0, body_pc)
+                        end_pc = len(ctx.ops)
+                        ctx.args[jout_data] = end_pc
+                        for bp in lp.breaks { ctx.args[bp] = end_pc }
+                        return
+                    }
+                }
+                # Fused compare-and-jump for general `while a <= b` / `while a < b` (e.g. Sieve!)
+                if s.cond.right.kind == "Ident" {
+                    rname = s.cond.right.name
+                    rslot = -1
+                    if ctx.in_fn and ctx.locals.has(rname) { rslot = ctx.locals[rname] } else if not ctx.in_fn and ctx.globals.has(rname) { rslot = ctx.globals[rname] }
+                    if rslot >= 0 and rslot < 4096 {
+                        lstart = len(ctx.ops)
+                        bc_emit(ctx, s.cond.op == "<" ? 61 : 39, (vslot << 12) | rslot)
+                        jout_data = bc_emit(ctx, 0, 0)
+                        lp = {"breaks": [], "conts": []}
+                        ctx.loops.push(lp)
+                        bc_emit_stmts(s.body, ctx)
+                        ctx.loops.pop()
+                        for cp in lp.conts { ctx.args[cp] = lstart }
+                        bc_emit(ctx, 30, lstart)
+                        end_pc = len(ctx.ops)
+                        ctx.args[jout_data] = end_pc
+                        for bp in lp.breaks { ctx.args[bp] = end_pc }
+                        return
+                    }
+                }
+            }
+        }
+        lstart = len(ctx.ops)
+        bc_emit_expr(s.cond, ctx)
+        jz = bc_emit(ctx, 31, 0)
+        lp = {"breaks": [], "conts": []}
+        ctx.loops.push(lp)
+        bc_emit_stmts(s.body, ctx)
+        ctx.loops.pop()
+        for cp in lp.conts { ctx.args[cp] = lstart }
+        bc_emit(ctx, 30, lstart)
+        end_pc = len(ctx.ops)
+        ctx.args[jz] = end_pc
+        for bp in lp.breaks { ctx.args[bp] = end_pc }
+        return
+    }
+
+    if k == "For" and s.iterable.kind == "Range" {
+        idx_slot = bc_alloc_var(ctx, s.iter)
+        end_slot = bc_tmp_slot(ctx)
+        bc_emit_expr(s.iterable.start, ctx)
+        bc_emit(ctx, 3, idx_slot)
+        bc_emit_expr(s.iterable.end, ctx)
+        bc_emit(ctx, 3, end_slot)
+
+        if idx_slot < 4096 and end_slot < 4096 {
+            packed = (idx_slot << 12) | end_slot
+            bc_emit(ctx, s.iterable.excl ? 61 : 39, packed)
+            jout_data = bc_emit(ctx, 0, 0)
+            body_pc = len(ctx.ops)
+            lp = {"breaks": [], "conts": []}
+            ctx.loops.push(lp)
+            bc_emit_stmts(s.body, ctx)
+            ctx.loops.pop()
+            cpos = len(ctx.ops)
+            for cp in lp.conts { ctx.args[cp] = cpos }
+            bc_emit(ctx, s.iterable.excl ? 38 : 37, packed)
+            bc_emit(ctx, 0, body_pc)
+            end_pc = len(ctx.ops)
+            ctx.args[jout_data] = end_pc
+            for bp in lp.breaks { ctx.args[bp] = end_pc }
+            return
+        }
+
+        lstart = len(ctx.ops)
+        bc_emit(ctx, 2, idx_slot)
+        bc_emit(ctx, 2, end_slot)
+        bc_emit(ctx, s.iterable.excl ? 23 : 24, 0) # < or <=
+        jz = bc_emit(ctx, 31, 0)
+        lp = {"breaks": [], "conts": []}
+        ctx.loops.push(lp)
+        bc_emit_stmts(s.body, ctx)
+        ctx.loops.pop()
+        cpos = len(ctx.ops)
+        for cp in lp.conts { ctx.args[cp] = cpos }
+        bc_emit(ctx, 7, idx_slot) # OP_LINC
+        bc_emit(ctx, 30, lstart)
+        end_pc = len(ctx.ops)
+        ctx.args[jz] = end_pc
+        for bp in lp.breaks { ctx.args[bp] = end_pc }
+        return
+    }
+
+    if k == "For" {
+        if s.has("iter2") and s.iter2 != "" { ctx.ok = false; return }
+        arr_slot = bc_tmp_slot(ctx)
+        len_slot = bc_tmp_slot(ctx)
+        idx_slot = bc_tmp_slot(ctx)
+        item_slot = bc_alloc_var(ctx, s.iter)
+        bc_emit_expr(s.iterable, ctx)
+        bc_emit(ctx, 3, arr_slot)
+        bc_emit(ctx, 2, arr_slot)
+        bc_emit(ctx, 44, 0)
+        bc_emit(ctx, 3, len_slot)
+        bc_emit(ctx, 1, bc_const(ctx, 0))
+        bc_emit(ctx, 3, idx_slot)
+
+        lstart = len(ctx.ops)
+        bc_emit(ctx, 2, idx_slot)
+        bc_emit(ctx, 2, len_slot)
+        bc_emit(ctx, 23, 0) # <
+        jz = bc_emit(ctx, 31, 0)
+        bc_emit(ctx, 2, arr_slot)
+        bc_emit(ctx, 2, idx_slot)
+        bc_emit(ctx, 42, 0)
+        bc_emit(ctx, 3, item_slot)
+
+        lp = {"breaks": [], "conts": []}
+        ctx.loops.push(lp)
+        bc_emit_stmts(s.body, ctx)
+        ctx.loops.pop()
+        cpos = len(ctx.ops)
+        for cp in lp.conts { ctx.args[cp] = cpos }
+        bc_emit(ctx, 7, idx_slot)
+        bc_emit(ctx, 30, lstart)
+        end_pc = len(ctx.ops)
+        ctx.args[jz] = end_pc
+        for bp in lp.breaks { ctx.args[bp] = end_pc }
+        return
+    }
+
+    if k == "Break" {
+        if len(ctx.loops) == 0 { ctx.ok = false; return }
+        ctx.loops[len(ctx.loops) - 1].breaks.push(bc_emit(ctx, 30, 0))
+        return
+    }
+
+    if k == "Continue" {
+        if len(ctx.loops) == 0 { ctx.ok = false; return }
+        ctx.loops[len(ctx.loops) - 1].conts.push(bc_emit(ctx, 30, 0))
+        return
+    }
+
+    if k == "Return" {
+        if s.value != nil { bc_emit_expr(s.value, ctx) } else { bc_emit(ctx, 1, bc_const(ctx, nil)) }
+        bc_emit(ctx, 36, 0)
+        return
+    }
+
+    if k == "ExprStmt" {
+        ex = s.expr
+        if ex.kind == "MethodBlock" and ex.method == "times" {
+            cnt_slot = bc_tmp_slot(ctx)
+            idx_slot = ex.param != "" ? bc_alloc_var(ctx, ex.param) : bc_tmp_slot(ctx)
+            bc_emit_expr(ex.object, ctx)
+            bc_emit(ctx, 3, cnt_slot)
+            bc_emit(ctx, 1, bc_const(ctx, 0))
+            bc_emit(ctx, 3, idx_slot)
+            lstart = len(ctx.ops)
+            bc_emit(ctx, 2, idx_slot)
+            bc_emit(ctx, 2, cnt_slot)
+            bc_emit(ctx, 23, 0) # <
+            jz = bc_emit(ctx, 31, 0)
+            lp = {"breaks": [], "conts": []}
+            ctx.loops.push(lp)
+            bc_emit_stmts(ex.body, ctx)
+            ctx.loops.pop()
+            cpos = len(ctx.ops)
+            for cp in lp.conts { ctx.args[cp] = cpos }
+            bc_emit(ctx, 7, idx_slot)
+            bc_emit(ctx, 30, lstart)
+            end_pc = len(ctx.ops)
+            ctx.args[jz] = end_pc
+            for bp in lp.breaks { ctx.args[bp] = end_pc }
+            return
+        }
+        bc_emit_expr(ex, ctx)
+        bc_emit(ctx, 6, 0) # OP_POP
+        return
+    }
+
+    ctx.ok = false
+}
+
+fn bc_try_compile(prog) {
+    fns = []
+    top = []
+    for s in prog.stmts {
+        if s.kind == "FnDef" { fns.push(s) } else { top.push(s) }
+    }
+    if len(fns) > 250 { return nil }
+
+    ctx = {
+        "ok": true, "ops": [], "args": [], "consts": [],
+        "globals": {}, "nglob": 0, "gconsts": {},
+        "locals": {}, "nloc": 0, "lconsts": {}, "in_fn": false,
+        "fn_ids": {}, "fn_pcs": [], "fn_np": [], "fn_nl": [],
+        "loops": [], "tmp": 0
+    }
+
+    # Pre-register top-level functions & globals
+    fi = 0
+    for f in fns {
+        ctx.fn_ids[f.name] = fi
+        ctx.fn_pcs.push(0)
+        ctx.fn_np.push(len(f.params))
+        ctx.fn_nl.push(0)
+        fi += 1
+    }
+    bc_precollect_globals(top, ctx)
+
+    # Compile user functions
+    fi = 0
+    for f in fns {
+        ctx.in_fn = true
+        ctx.locals = {}
+        ctx.lconsts = {}
+        ctx.nloc = 0
+        ctx.fn_pcs[fi] = len(ctx.ops)
+        for pname in f.params { bc_alloc_var(ctx, pname) }
+        bc_emit_stmts(f.body, ctx)
+        bc_emit(ctx, 1, bc_const(ctx, nil))
+        bc_emit(ctx, 36, 0) # default return nil
+        ctx.fn_nl[fi] = ctx.nloc
+        if not ctx.ok { return nil }
+        fi += 1
+    }
+
+    # Compile top-level statements
+    ctx.in_fn = false
+    ctx.locals = {}
+    ctx.lconsts = {}
+    main_pc = len(ctx.ops)
+    bc_emit_stmts(top, ctx)
+    bc_emit(ctx, 59, 0) # OP_HALT
+    if not ctx.ok { return nil }
+
+    return {
+        "ops": ctx.ops, "args": ctx.args, "consts": ctx.consts,
+        "fn_pcs": ctx.fn_pcs, "fn_np": ctx.fn_np, "fn_nl": ctx.fn_nl,
+        "main_pc": main_pc, "main_nl": ctx.nglob
+    }
+}

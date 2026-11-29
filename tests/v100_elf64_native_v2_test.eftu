@@ -1,0 +1,45 @@
+# EftuScript v1.0.0 — Pure x86_64 ELF64 Native v2 Test (0% C / 0% GCC / 0% libc!)
+
+# 1. Pure Linux sys_mmap heap allocation + raw memory read/write + sys_munmap
+buf = mem.alloc(4096)
+mem.set64(buf, 123456789)
+mem.set8(buf + 8, 65)
+assert(mem.get64(buf) == 123456789)
+assert(mem.get8(buf + 8) == 65)
+mem.free(buf, 4096)
+
+# 2. Direct Linux kernel syscall (39 = sys_getpid)
+pid = os.syscall(39)
+assert(pid > 0)
+
+# 3. Dynamic heap-allocated growable list via sys_mmap + .push()
+arr = []
+arr.push(10)
+arr.push(20)
+arr.push(30)
+assert(len(arr) == 3)
+assert(arr[0] + arr[1] + arr[2] == 60)
+
+# 4. String variable + len(s) + print(s)
+msg = "ELF64_V100_NATIVE_OK"
+assert(len(msg) == 20)
+print(msg)
+
+# 5. Match statement + peephole fast loop in pure x86_64
+s = 0
+i = 1
+while i <= 100 {
+    s += i
+    i += 1
+}
+assert(s == 5050)
+
+code = 2
+res = 0
+match code {
+    1 => { res = 10 }
+    2, 3 => { res = 77 }
+    _ => { res = 99 }
+}
+assert(res == 77)
+print(res)

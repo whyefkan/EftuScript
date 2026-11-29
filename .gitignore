@@ -1,0 +1,6 @@
+dist/
+bin/eftu_next
+*.o
+*.so
+*.tmp
+.DS_Store

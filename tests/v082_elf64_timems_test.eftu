@@ -1,0 +1,8 @@
+# EftuScript v0.8.2 — Pure x86_64 ELF64 time.ms() Monotonic Clock Syscall (0% GCC / 0% libc!)
+t0 = time.ms()
+time.sleep(5)
+t1 = time.ms()
+dt = t1 - t0
+assert(t0 > 0)
+assert(dt >= 4)
+print("ELF64_TIMEMS_082_OK", dt)

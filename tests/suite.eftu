@@ -1,0 +1,81 @@
+# EftuScript Self-Test Suite (v0.1)
+# Tüm dil özelliklerini ve güvenlik sınırlarını kendi dilimizde test eder!
+
+passed = 0
+fn check(cond, name) {
+    assert(cond, name)
+    passed += 1
+}
+
+# 1. Aritmetik & Tip Güvenliği
+x: int = 10
+x += 5
+check(x == 15, "compound assignment")
+check(1 + 2 * 3 == 7, "operator precedence")
+check("ha" * 3 == "hahaha", "string repetition")
+
+# 2. String Metotları & Interpolation & ord/chr
+s = "EftuScript"
+check(s.slice(0, 4) == "Eftu", "str.slice")
+check(s.starts_with("Eftu"), "str.starts_with")
+check(s.ends_with("Script"), "str.ends_with")
+check(s.replace("Script", "Lang") == "EftuLang", "str.replace")
+check(s.index_of("Script") == 4, "str.index_of")
+check(len(s.chars()) == 10, "str.chars")
+check(ord("A") == 65 and chr(65) == "A", "ord/chr")
+check("Lang: {s} ({x})" == "Lang: EftuScript (15)", "interpolation")
+
+# 3. Liste & Map Metotları + Ruby Blokları
+nums = [1, 2, 3, 4, 5, 6]
+evens = nums.filter { |n| n % 2 == 0 }
+check(evens.join("-") == "2-4-6", "list.filter + join")
+check(evens.contains(4) and not evens.contains(3), "list.contains")
+check(evens.reverse().join(",") == "6,4,2", "list.reverse")
+check(nums.slice(1, 4).join(",") == "2,3,4", "list.slice")
+
+m = {"a": 1, "b": 2}
+check(m.has("a") and len(m.values()) == 2, "map.has + values")
+m.delete("a")
+check(not m.has("a") and m.len == 1, "map.delete")
+
+# 4. Struct & Try/Catch & Throw
+struct Node {
+    kind: str
+    val: int
+}
+nd = Node("NUM", 42)
+check(nd._type == "Node" and nd.kind == "NUM" and nd.val == 42, "struct creation")
+
+caught_div = false
+try {
+    bad = 1 / 0
+} catch e {
+    caught_div = e.contains("division by zero")
+}
+check(caught_div, "try/catch division by zero")
+
+# 5. Stack Overflow Guard (Sonsuz Özyineleme Koruması)
+fn recurse(n) {
+    return recurse(n + 1)
+}
+caught_overflow = false
+try {
+    recurse(0)
+} catch e {
+    caught_overflow = e.contains("stack overflow")
+}
+check(caught_overflow, "stack overflow guard")
+
+# 6. Stres & GC Bellek Testi
+t0 = time.ms()
+total = 0
+for i in 1..2000 {
+    tmp = [i, i + 1, i + 2]
+    total += tmp[0]
+}
+gc.collect()
+elapsed = time.ms() - t0
+check(total == 2001000, "2000-iteration loop sum")
+
+st = gc.stats()
+print("ALL {passed} EftuScript self-tests PASSED in {elapsed} ms | Heap: {st.alloc_kb} KB")

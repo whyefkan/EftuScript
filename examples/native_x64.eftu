@@ -1,0 +1,16 @@
+# Pure x86_64 ELF64 Native Demo (0% C, 0% GCC, 0% Linker!)
+# Derlemek için: eftu build --native examples/native_x64.eftu ./pure_x64
+
+print("EftuScript Pure x86_64 Machine Code!")
+
+sum = 0
+5.times { |i|
+    sum += (i + 1) * 10
+}
+print(sum)
+
+if sum == 150 {
+    print("Pure ELF64 works with 0% GCC!")
+} else {
+    print("Oops!")
+}

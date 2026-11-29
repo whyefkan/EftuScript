@@ -1,0 +1,15 @@
+# EftuScript v0.7.7 — Pure x86_64 ELF64 Arrays, Indexing & len() (0% GCC / 0% C / 0% libc!)
+nums = [10, 20, 30, 40]
+assert(len(nums) == 4)
+assert(nums[0] == 10)
+assert(nums[3] == 40)
+
+nums[1] = 25
+assert(nums[1] == 25)
+
+total = 0
+for i in 0..<len(nums) {
+    total += nums[i]
+}
+assert(total == 105)
+print("ELF64_ARRAYS_077_OK", total)

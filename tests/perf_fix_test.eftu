@@ -1,0 +1,39 @@
+# EftuScript 0.3.1 Fix & Speed Verification (Lightweight!)
+# Tests Hash Table Map, Redis-SDS String +=, and all missing methods from reports!
+
+# 1. String += (50,000 appends — previously 1467 ms & 2.4 GB RAM!)
+t0 = time.ms()
+s = ""
+50000.times {
+    s += "ab"
+}
+t_str = time.ms() - t0
+assert(len(s) == 100000, "strcat len")
+
+# 2. Hash Table Map (20,000 keys — previously 2366 ms!)
+t1 = time.ms()
+m = {}
+20000.times { |i|
+    m["k" + str(i)] = i
+}
+sum = 0
+20000.times { |i|
+    sum += m["k" + str(i)]
+}
+t_map = time.ms() - t1
+assert(sum == 199990000, "map sum")
+
+# 3. Missing methods & operators from reports
+assert("EftuScript".index_of("Script") == 4, "index_of")
+assert(len("Eftu".chars()) == 4, "chars")
+assert([1, 2, 3].reverse().join(",") == "3,2,1", "reverse")
+assert([10, 20, 30, 40].slice(1, 3).join(",") == "20,30", "list.slice")
+assert(len([0] * 5) == 5, "list repeat [0]*5")
+assert("ha" * 3 == "hahaha", "str repeat")
+
+d = {"a": 1, "b": 2}
+assert(len(d.keys()) == 2 and len(d.values()) == 2, "map keys/values")
+d.delete("a")
+assert(not d.has("a") and d.len == 1, "map delete")
+
+print("ALL FIXES PASSED! | strcat 50K: " + str(t_str) + " ms | map 20K: " + str(t_map) + " ms")

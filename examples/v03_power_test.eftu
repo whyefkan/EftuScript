@@ -1,0 +1,33 @@
+# EftuScript v0.3 Canlı Test: Float + Paralel Threads (task.spawn) + GC
+
+print(cli.color("=== EftuScript v0.3 Power Test ===", "cyan"))
+
+# 1. Ondalıklı Sayılar (Float)
+pi = 3.14159
+r = 2.5
+area = pi * r * r
+speed = 150.0 / 4.0
+print("Float -> area=" + str(area) + " | speed=" + str(speed) + " MB/s | sqrt(2.25)=" + str(math.sqrt(2.25)))
+
+# 2. Gerçek Paralel Native Threads (POSIX pthread / Win32 Thread)
+fn worker_a() {
+    time.sleep(30)
+    print(cli.color("[Thread A] Arka plan görevi tamamlandı!", "green"))
+}
+
+fn worker_b() {
+    time.sleep(15)
+    print(cli.color("[Thread B] Paralel indirme/hesaplama bitti!", "yellow"))
+}
+
+t0 = time.ms()
+task.spawn(worker_a)
+task.spawn(worker_b)
+task.wait_all()
+elapsed = time.ms() - t0
+print("İki paralel thread toplam süresi: " + str(elapsed) + " ms (paralel çalıştı!)")
+
+# 3. GC Kontrolü
+gc.collect()
+st = gc.stats()
+print("GC -> allocs=" + str(st.allocs) + " | cycles=" + str(st.cycles))

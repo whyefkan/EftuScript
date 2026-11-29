@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!--
+    EftuScript Official Icon — Pure flat geometric vector (no background box, no glow)
+    Two interlocking faceted halves separated by a clean diagonal negative-space line:
+    Left/Upper facet (Deep Indigo #3B49DF -> #2832A8) & Right/Lower facet (Ruby Crimson #E11D48 -> #BE123C)
+    Together forming a crisp diamond-gem / minimalist heart-ribbon silhouette (Efkan + Tuana).
+  -->
+  <!-- Left / Upper Half (E) -->
+  <path d="M60 12 L14 58 C10 62 10 68 14 72 L40 98 L54 84 L34 64 L60 38 L78 56 L92 42 L66 16 C64 13.5 62 12 60 12 Z" fill="#3B49DF"/>
+  <path d="M60 12 L14 58 C10 62 10 68 14 72 L24 82 L60 46 L78 56 L92 42 L66 16 C64 13.5 62 12 60 12 Z" fill="#4F5FF5" opacity="0.55"/>
+
+  <!-- Right / Lower Half (T) -->
+  <path d="M68 116 L114 70 C118 66 118 60 114 56 L88 30 L74 44 L94 64 L68 90 L50 72 L36 86 L62 112 C64 114.5 66 116 68 116 Z" fill="#E11D48"/>
+  <path d="M68 116 L114 70 C118 66 118 60 114 56 L104 46 L68 82 L50 72 L36 86 L62 112 C64 114.5 66 116 68 116 Z" fill="#FB7185" opacity="0.4"/>
+</svg>

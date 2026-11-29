@@ -1,0 +1,8 @@
+# EftuScript v0.7.6+ — Pure x86_64 ELF64 & VM/AOT Filesystem Syscalls Test
+fs.write("/tmp/eftu_elf64_v076.txt", "HELLO_SYSCALL")
+assert(fs.exists("/tmp/eftu_elf64_v076.txt"))
+assert(fs.remove("/tmp/eftu_elf64_v076.txt"))
+assert(not fs.exists("/tmp/eftu_elf64_v076.txt"))
+fs.mkdir("/tmp/eftu_elf64_dir_076")
+assert(fs.exists("/tmp/eftu_elf64_dir_076"))
+print("ELF64_FS_076_OK")

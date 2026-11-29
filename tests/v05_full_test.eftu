@@ -1,0 +1,43 @@
+# EftuScript 0.5.0 Full Verification Test
+# Tests: deep(1000) recursion, //, bitwise (&, ^, <<, >>), 0..<n, fs.list, time.format, path.*
+
+# 1. Deep recursion (previously failed at ~400, now 16000 limit!)
+fn deep(n) {
+    if n == 0 { return 0 }
+    return 1 + deep(n - 1)
+}
+assert(deep(1000) == 1000, "deep(1000) failed")
+
+# 2. Floor division & Bitwise operators
+assert(7 // 2 == 3, "floor div //")
+assert((12 & 10) == 8, "bitwise &")
+assert((12 ^ 10) == 6, "bitwise ^")
+assert((1 << 8) == 256, "bitwise <<")
+assert((256 >> 4) == 16, "bitwise >>")
+
+# 3. Exclusive range 0..<5 (0,1,2,3,4 -> sum=10) vs Inclusive 0..5 (sum=15)
+s_excl = 0
+for i in 0..<5 { s_excl += i }
+assert(s_excl == 10, "0..<5 exclusive range")
+
+s_incl = 0
+for i in 0..5 { s_incl += i }
+assert(s_incl == 15, "0..5 inclusive range")
+
+# 4. Path, fs.list (portable temp dir!), time.format
+p = path.join("/tmp", "app.eftu")
+assert(p == "/tmp/app.eftu", "path.join")
+assert(path.base(p) == "app.eftu", "path.base")
+assert(path.dir(p) == "/tmp", "path.dir")
+assert(path.ext(p) == ".eftu", "path.ext")
+
+tmp_dir = "/tmp/eftu_v05_list_test"
+fs.mkdir(tmp_dir)
+fs.write(path.join(tmp_dir, "a.txt"), "ok")
+assert(len(fs.list(tmp_dir)) >= 1, "fs.list")
+fs.remove(path.join(tmp_dir, "a.txt"))
+fs.remove(tmp_dir)
+
+assert(len(time.format()) == 19, "time.format")
+
+print("ALL v0.5 core features PASSED!")

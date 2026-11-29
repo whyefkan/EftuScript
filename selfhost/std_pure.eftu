@@ -1,0 +1,402 @@
+# EftuScript 100% Pure EftuScript Standard Library Modules (0 lines of C!)
+# Modules: ini (33) & query (34)
+
+fn std_ini_parse(src: str) {
+    res = {}
+    sec = ""
+    lines = text.lines(src)
+    for raw in lines {
+        ln = raw.trim()
+        if ln.len == 0 or ln.starts_with("#") or ln.starts_with(";") { continue }
+        if ln.starts_with("[") and ln.ends_with("]") {
+            sec = ln.slice(1, ln.len - 1).trim()
+            if not res.has(sec) { res[sec] = {} }
+            continue
+        }
+        eq = ln.index_of("=")
+        if eq > 0 {
+            k = ln.slice(0, eq).trim()
+            v = ln.slice(eq + 1, ln.len).trim()
+            if sec == "" {
+                res[k] = v
+            } else {
+                res[sec][k] = v
+            }
+        }
+    }
+    return res
+}
+
+fn std_ini_stringify(cfg) -> str {
+    out = []
+    ks = cfg.keys()
+    for k in ks {
+        val = cfg[k]
+        out.push(k + " = " + str(val))
+    }
+    return out.join("\n")
+}
+
+fn std_query_parse(q: str) {
+    res = {}
+    s = q.trim()
+    if s.starts_with("?") { s = s.slice(1, s.len) }
+    if s.len == 0 { return res }
+    parts = s.split("&")
+    for p in parts {
+        if p.len == 0 { continue }
+        eq = p.index_of("=")
+        if eq >= 0 {
+            k = url.decode(p.slice(0, eq))
+            v = url.decode(p.slice(eq + 1, p.len))
+            res[k] = v
+        } else {
+            res[url.decode(p)] = ""
+        }
+    }
+    return res
+}
+
+fn std_query_encode(m) -> str {
+    parts = []
+    ks = m.keys()
+    for k in ks {
+        parts.push(url.encode(k) + "=" + url.encode(str(m[k])))
+    }
+    return parts.join("&")
+}
+
+fn std_toml_val(raw: str) {
+    v = raw.trim()
+    if (v.starts_with('"') and v.ends_with('"')) or (v.starts_with("'") and v.ends_with("'")) {
+        return v.slice(1, v.len - 1)
+    }
+    if v == "true" { return true }
+    if v == "false" { return false }
+    if re.match("^-?[0-9]+\\.[0-9]+$", v) { return float(v) }
+    if re.match("^-?[0-9]+$", v) { return int(v) }
+    return v
+}
+
+fn std_toml_parse(src: str) {
+    res = {}
+    sec = ""
+    lines = text.lines(src)
+    for raw in lines {
+        ln = raw.trim()
+        if ln.len == 0 or ln.starts_with("#") { continue }
+        if ln.starts_with("[") and ln.ends_with("]") {
+            sec = ln.slice(1, ln.len - 1).trim()
+            if not res.has(sec) { res[sec] = {} }
+            continue
+        }
+        eq = ln.index_of("=")
+        if eq > 0 {
+            k = ln.slice(0, eq).trim()
+            v = std_toml_val(ln.slice(eq + 1, ln.len))
+            if sec == "" { res[k] = v } else { res[sec][k] = v }
+        }
+    }
+    return res
+}
+
+fn std_tmpl_render(src: str, data) -> str {
+    out = src
+    ks = data.keys()
+    for k in ks {
+        out = out.replace('{{' + k + '}}', str(data[k]))
+    }
+    return out
+}
+
+fn std_valid_email(s: str) -> bool {
+    return re.match('^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$', s)
+}
+
+fn std_valid_url(s: str) -> bool {
+    return re.match("^https?://[^ ]+$", s)
+}
+
+fn std_valid_int_str(s: str) -> bool {
+    return re.match("^-?[0-9]+$", s)
+}
+
+fn std_valid_uuid(s: str) -> bool {
+    return re.match('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$', s)
+}
+
+fn std_valid_ip(s: str) -> bool {
+    parts = s.split(".")
+    if len(parts) != 4 { return false }
+    for p in parts {
+        if not re.match("^[0-9]+$", p) { return false }
+        n = int(p)
+        if n < 0 or n > 255 { return false }
+    }
+    return true
+}
+
+fn std_args_parse(argv) {
+    flags = {}
+    pos = []
+    i = 0
+    n = len(argv)
+    while i < n {
+        a = argv[i]
+        if a.starts_with("--") and a.len > 2 {
+            body = a.slice(2, a.len)
+            eq = body.index_of("=")
+            if eq > 0 {
+                flags[body.slice(0, eq)] = body.slice(eq + 1, body.len)
+            } else if i + 1 < n and not argv[i + 1].starts_with("-") {
+                flags[body] = argv[i + 1]
+                i += 1
+            } else {
+                flags[body] = true
+            }
+        } else if a.starts_with("-") and a.len > 1 {
+            k = a.slice(1, a.len)
+            if i + 1 < n and not argv[i + 1].starts_with("-") {
+                flags[k] = argv[i + 1]
+                i += 1
+            } else {
+                flags[k] = true
+            }
+        } else {
+            pos.push(a)
+        }
+        i += 1
+    }
+    return {"flags": flags, "pos": pos}
+}
+
+fn std_stats_mean(xs) {
+    n = len(xs)
+    if n == 0 { return 0.0 }
+    return float(xs.sum()) / float(n)
+}
+
+fn std_stats_median(xs) {
+    n = len(xs)
+    if n == 0 { return 0.0 }
+    s = xs.sort()
+    mid = n // 2
+    if n % 2 == 1 { return s[mid] }
+    return float(s[mid - 1] + s[mid]) / 2.0
+}
+
+fn std_diff_lines(old_s: str, new_s: str) {
+    a = text.lines(old_s)
+    b = text.lines(new_s)
+    out = []
+    na = len(a)
+    nb = len(b)
+    m = na > nb ? na : nb
+    i = 0
+    while i < m {
+        if i < na and i < nb {
+            if a[i] == b[i] {
+                out.push("  " + a[i])
+            } else {
+                out.push("- " + a[i])
+                out.push("+ " + b[i])
+            }
+        } else if i < na {
+            out.push("- " + a[i])
+        } else {
+            out.push("+ " + b[i])
+        }
+        i += 1
+    }
+    return out
+}
+
+fn std_diff_changed(old_s: str, new_s: str) -> bool {
+    return old_s != new_s
+}
+
+fn std_table_render(headers, rows) -> str {
+    ncols = len(headers)
+    widths = []
+    c = 0
+    while c < ncols {
+        w = str(headers[c]).len
+        for r in rows {
+            if c < len(r) {
+                cl = str(r[c]).len
+                if cl > w { w = cl }
+            }
+        }
+        widths.push(w)
+        c += 1
+    }
+    sep = "+"
+    hdr = "|"
+    c = 0
+    while c < ncols {
+        sep += "-" * (widths[c] + 2) + "+"
+        hdr += " " + fmt.pad_right(str(headers[c]), widths[c]) + " |"
+        c += 1
+    }
+    out = [sep, hdr, sep]
+    for r in rows {
+        line = "|"
+        c = 0
+        while c < ncols {
+            val = c < len(r) ? str(r[c]) : ""
+            line += " " + fmt.pad_right(val, widths[c]) + " |"
+            c += 1
+        }
+        out.push(line)
+    }
+    out.push(sep)
+    return out.join("\n")
+}
+
+fn std_router_match(pattern: str, req_path: str) {
+    pp = pattern.split("/")
+    rp = req_path.split("/")
+    if len(pp) != len(rp) { return {"ok": false, "params": {}} }
+    params = {}
+    i = 0
+    n = len(pp)
+    while i < n {
+        seg = pp[i]
+        if seg.starts_with(":") {
+            params[seg.slice(1, seg.len)] = rp[i]
+        } else if seg != rp[i] {
+            return {"ok": false, "params": {}}
+        }
+        i += 1
+    }
+    return {"ok": true, "params": params}
+}
+
+fn std_pure_source() -> str {
+    L = []
+    L.push('fn std_ini_parse(src: str) {')
+    L.push('  res = {}; sec = ""; lines = text.lines(src)')
+    L.push('  for raw in lines {')
+    L.push('    ln = raw.trim()')
+    L.push('    if ln.len == 0 or ln.starts_with("#") or ln.starts_with(";") { continue }')
+    L.push('    if ln.starts_with("[") and ln.ends_with("]") {')
+    L.push('      sec = ln.slice(1, ln.len - 1).trim()')
+    L.push('      if not res.has(sec) { res[sec] = {} }')
+    L.push('      continue')
+    L.push('    }')
+    L.push('    eq = ln.index_of("=")')
+    L.push('    if eq > 0 {')
+    L.push('      k = ln.slice(0, eq).trim(); v = ln.slice(eq + 1, ln.len).trim()')
+    L.push('      if sec == "" { res[k] = v } else { res[sec][k] = v }')
+    L.push('    }')
+    L.push('  }')
+    L.push('  return res')
+    L.push('}')
+    L.push('fn std_ini_stringify(cfg) -> str {')
+    L.push('  out = []; ks = cfg.keys()')
+    L.push('  for k in ks { out.push(k + " = " + str(cfg[k])) }')
+    L.push('  return out.join("\\n")')
+    L.push('}')
+    L.push('fn std_query_parse(q: str) {')
+    L.push('  res = {}; s = q.trim()')
+    L.push('  if s.starts_with("?") { s = s.slice(1, s.len) }')
+    L.push('  if s.len == 0 { return res }')
+    L.push('  parts = s.split("&")')
+    L.push('  for p in parts {')
+    L.push('    if p.len == 0 { continue }')
+    L.push('    eq = p.index_of("=")')
+    L.push('    if eq >= 0 { res[url.decode(p.slice(0, eq))] = url.decode(p.slice(eq + 1, p.len)) } else { res[url.decode(p)] = "" }')
+    L.push('  }')
+    L.push('  return res')
+    L.push('}')
+    L.push('fn std_query_encode(m) -> str {')
+    L.push('  parts = []; ks = m.keys()')
+    L.push('  for k in ks { parts.push(url.encode(k) + "=" + url.encode(str(m[k]))) }')
+    L.push('  return parts.join("&")')
+    L.push('}')
+    L.push('fn std_toml_val(raw: str) {')
+    L.push('  v = raw.trim()')
+    L.push('  if (v.starts_with("\\"") and v.ends_with("\\"")) or (v.starts_with("\'") and v.ends_with("\'")) { return v.slice(1, v.len - 1) }')
+    L.push('  if v == "true" { return true }')
+    L.push('  if v == "false" { return false }')
+    L.push('  if re.match("^-?[0-9]+\\\\.[0-9]+$", v) { return float(v) }')
+    L.push('  if re.match("^-?[0-9]+$", v) { return int(v) }')
+    L.push('  return v')
+    L.push('}')
+    L.push('fn std_toml_parse(src: str) {')
+    L.push('  res = {}; sec = ""; lines = text.lines(src)')
+    L.push('  for raw in lines {')
+    L.push('    ln = raw.trim()')
+    L.push('    if ln.len == 0 or ln.starts_with("#") { continue }')
+    L.push('    if ln.starts_with("[") and ln.ends_with("]") {')
+    L.push('      sec = ln.slice(1, ln.len - 1).trim()')
+    L.push('      if not res.has(sec) { res[sec] = {} }')
+    L.push('      continue')
+    L.push('    }')
+    L.push('    eq = ln.index_of("=")')
+    L.push('    if eq > 0 {')
+    L.push('      k = ln.slice(0, eq).trim(); v = std_toml_val(ln.slice(eq + 1, ln.len))')
+    L.push('      if sec == "" { res[k] = v } else { res[sec][k] = v }')
+    L.push('    }')
+    L.push('  }')
+    L.push('  return res')
+    L.push('}')
+    L.push('fn std_tmpl_render(src: str, data) -> str {')
+    L.push('  out = src; ks = data.keys()')
+    L.push('  for k in ks { out = out.replace(\'{{\' + k + \'}}\', str(data[k])) }')
+    L.push('  return out')
+    L.push('}')
+    L.push('fn std_valid_email(s: str) -> bool { return re.match(\'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\\\.[A-Za-z]{2,}$\', s) }')
+    L.push('fn std_valid_url(s: str) -> bool { return re.match("^https?://[^ ]+$", s) }')
+    L.push('fn std_valid_int_str(s: str) -> bool { return re.match("^-?[0-9]+$", s) }')
+    L.push('fn std_valid_uuid(s: str) -> bool { return re.match(\'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$\', s) }')
+    L.push('fn std_valid_ip(s: str) -> bool {')
+    L.push('  parts = s.split(".")')
+    L.push('  if len(parts) != 4 { return false }')
+    L.push('  for p in parts { if not re.match("^[0-9]+$", p) { return false }; n = int(p); if n < 0 or n > 255 { return false } }')
+    L.push('  return true')
+    L.push('}')
+    L.push('fn std_args_parse(argv) {')
+    L.push('  flags = {}; pos = []; i = 0; n = len(argv)')
+    L.push('  while i < n {')
+    L.push('    a = argv[i]')
+    L.push('    if a.starts_with("--") and a.len > 2 {')
+    L.push('      body = a.slice(2, a.len); eq = body.index_of("=")')
+    L.push('      if eq > 0 { flags[body.slice(0, eq)] = body.slice(eq + 1, body.len) } else if i + 1 < n and not argv[i + 1].starts_with("-") { flags[body] = argv[i + 1]; i += 1 } else { flags[body] = true }')
+    L.push('    } else if a.starts_with("-") and a.len > 1 {')
+    L.push('      k = a.slice(1, a.len)')
+    L.push('      if i + 1 < n and not argv[i + 1].starts_with("-") { flags[k] = argv[i + 1]; i += 1 } else { flags[k] = true }')
+    L.push('    } else { pos.push(a) }')
+    L.push('    i += 1')
+    L.push('  }')
+    L.push('  return {"flags": flags, "pos": pos}')
+    L.push('}')
+    L.push('fn std_stats_mean(xs) { n = len(xs); if n == 0 { return 0.0 }; return float(xs.sum()) / float(n) }')
+    L.push('fn std_stats_median(xs) { n = len(xs); if n == 0 { return 0.0 }; s = xs.sort(); mid = n // 2; if n % 2 == 1 { return s[mid] }; return float(s[mid - 1] + s[mid]) / 2.0 }')
+    L.push('fn std_diff_lines(old_s: str, new_s: str) {')
+    L.push('  a = text.lines(old_s); b = text.lines(new_s); out = []; na = len(a); nb = len(b); m = na > nb ? na : nb; i = 0')
+    L.push('  while i < m {')
+    L.push('    if i < na and i < nb { if a[i] == b[i] { out.push("  " + a[i]) } else { out.push("- " + a[i]); out.push("+ " + b[i]) } } else if i < na { out.push("- " + a[i]) } else { out.push("+ " + b[i]) }')
+    L.push('    i += 1')
+    L.push('  }')
+    L.push('  return out')
+    L.push('}')
+    L.push('fn std_diff_changed(old_s: str, new_s: str) -> bool { return old_s != new_s }')
+    L.push('fn std_table_render(headers, rows) -> str {')
+    L.push('  ncols = len(headers); widths = []; c = 0')
+    L.push('  while c < ncols { w = str(headers[c]).len; for r in rows { if c < len(r) { cl = str(r[c]).len; if cl > w { w = cl } } }; widths.push(w); c += 1 }')
+    L.push('  sep = "+"; hdr = "|"; c = 0')
+    L.push('  while c < ncols { sep += "-" * (widths[c] + 2) + "+"; hdr += " " + fmt.pad_right(str(headers[c]), widths[c]) + " |"; c += 1 }')
+    L.push('  out = [sep, hdr, sep]')
+    L.push('  for r in rows { line = "|"; c = 0; while c < ncols { val = c < len(r) ? str(r[c]) : ""; line += " " + fmt.pad_right(val, widths[c]) + " |"; c += 1 }; out.push(line) }')
+    L.push('  out.push(sep); return out.join("\\n")')
+    L.push('}')
+    L.push('fn std_router_match(pattern: str, req_path: str) {')
+    L.push('  pp = pattern.split("/"); rp = req_path.split("/")')
+    L.push('  if len(pp) != len(rp) { return {"ok": false, "params": {}} }')
+    L.push('  params = {}; i = 0; n = len(pp)')
+    L.push('  while i < n { seg = pp[i]; if seg.starts_with(":") { params[seg.slice(1, seg.len)] = rp[i] } else if seg != rp[i] { return {"ok": false, "params": {}} }; i += 1 }')
+    L.push('  return {"ok": true, "params": params}')
+    L.push('}')
+    return L.join("\n")
+}

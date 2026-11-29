@@ -1,0 +1,15 @@
+# EftuScript v0.8.0 — Zero-Dep FIPS 180-4 SHA-256 & HMAC-SHA256 Test (0% OpenSSL!)
+
+# Official NIST FIPS 180-4 test vector for "abc"
+h_abc = crypto.sha256("abc")
+assert(h_abc == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256 NIST vector")
+
+# Empty string SHA-256 vector
+h_empty = crypto.sha256("")
+assert(h_empty == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "sha256 empty vector")
+
+# Official HMAC-SHA256 test vector
+mac = crypto.hmac_sha256("key", "The quick brown fox jumps over the lazy dog")
+assert(mac == "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8", "hmac_sha256 vector")
+
+print("v0.8.0 ZERO-DEP SHA-256 & HMAC-SHA256 PASSED!")

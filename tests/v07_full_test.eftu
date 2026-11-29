@@ -1,0 +1,24 @@
+# EftuScript 0.7.0 Feature & Stability Test (Lightweight!)
+# Tests: zero-malloc string literal loop, fast-path LCG arithmetic, single-lookup vars, path.base
+
+# 1. Zero-malloc string literal comparison loop (10,000 iterations)
+hits = 0
+10000.times {
+    k = "Assign"
+    if k == "Assign" {
+        hits += 1
+    }
+}
+assert(hits == 10000, "zero-malloc literal loop failed")
+
+# 2. Fast-path LCG arithmetic checksum (10,000 steps)
+x = 12345
+10000.times {
+    x = (x * 25173 + 13849) % 65536
+}
+assert(x == 49129, "LCG 10K checksum failed")
+
+# 3. Clean short project name extraction
+assert(path.base("/tmp/demo/my_app") == "my_app", "path.base short name failed")
+
+print("ALL EftuScript 0.7.0 checks PASSED!")

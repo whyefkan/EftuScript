@@ -1,0 +1,55 @@
+{
+  "name": "EftuScript",
+  "scopeName": "source.eftuscript",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#modules" },
+    { "include": "#builtins" },
+    { "include": "#functions" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.number-sign.eftuscript", "match": "#.*$" }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        { "name": "string.quoted.double.eftuscript", "begin": "\"", "end": "\"", "patterns": [{ "name": "constant.character.escape.eftuscript", "match": "\\\\." }] },
+        { "name": "string.quoted.single.eftuscript", "begin": "'", "end": "'" }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.float.eftuscript", "match": "\\b\\d+\\.\\d+\\b" },
+        { "name": "constant.numeric.integer.eftuscript", "match": "\\b\\d+\\b" }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        { "name": "keyword.control.eftuscript", "match": "\\b(if|else|while|for|in|break|continue|return|try|catch|throw|import|as)\\b" },
+        { "name": "storage.type.eftuscript", "match": "\\b(fn|const|struct|int|float|str|bool|list|map|any)\\b" },
+        { "name": "constant.language.eftuscript", "match": "\\b(true|false|nil)\\b" },
+        { "name": "keyword.operator.logical.eftuscript", "match": "\\b(and|or|not)\\b" }
+      ]
+    },
+    "modules": {
+      "patterns": [
+        { "name": "support.class.eftuscript", "match": "\\b(fs|sys|time|cli|math|crypto|json|csv|db|http|task|gc)\\b(?=\\.)" }
+      ]
+    },
+    "builtins": {
+      "patterns": [
+        { "name": "support.function.eftuscript", "match": "\\b(print|len|str|int|float|ord|chr|assert|times)\\b" }
+      ]
+    },
+    "functions": {
+      "patterns": [
+        { "name": "entity.name.function.eftuscript", "match": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\b(?=\\s*\\()" }
+      ]
+    }
+  }
+}

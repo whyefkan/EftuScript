@@ -1,0 +1,42 @@
+# EftuScript 0.6.0 Comprehensive Feature Test (Lightweight!)
+# Tests: ternary ?:, bitwise |, list.sum/min/max/sort/first/last/clear, base64, log, fs.read_env, Zero-OOM VM fib!
+
+# 1. Ternary operator & Bitwise OR
+x = 10
+tag = x > 5 ? "high" : "low"
+assert(tag == "high", "ternary true")
+assert((x < 0 ? 1 : 2) == 2, "ternary false")
+assert((6 | 1) == 7, "bitwise OR |")
+
+# 2. Ruby/Python List Power Methods
+nums = [40, 10, 30, 20]
+assert(nums.sum() == 100, "list.sum")
+assert(nums.min() == 10, "list.min")
+assert(nums.max() == 40, "list.max")
+assert(nums.first() == 40 and nums.last() == 20, "list.first/last")
+assert(nums.sort().join(",") == "10,20,30,40", "list.sort")
+nums.clear()
+assert(len(nums) == 0, "list.clear")
+
+# 3. Base64 encode & decode
+enc = base64.encode("EftuScript 0.6")
+assert(base64.decode(enc) == "EftuScript 0.6", "base64 roundtrip")
+
+# 4. .env Config Loader (fs.read_env)
+env_file = "/tmp/eftu_test.env"
+fs.write(env_file, "# config\nPORT=8080\nAPP=EftuScript\n")
+cfg = fs.read_env(env_file)
+assert(cfg.PORT == "8080" and cfg.APP == "EftuScript", "fs.read_env")
+fs.remove(env_file)
+
+# 5. Structured logging
+log.info("EftuScript 0.6.0 verification active")
+
+# 6. Zero-OOM Recursion Check (fib(18) = 2584, lightweight!)
+fn fib(n) {
+    if n <= 1 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+assert(fib(18) == 2584, "fib(18)")
+
+print("ALL EftuScript 0.6.0 features PASSED!")

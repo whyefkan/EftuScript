@@ -1,0 +1,27 @@
+# C++ Pencereli Uygulamasının Arka Plan Motoru (%100 EftuScript!)
+# C++ arayüzü bu EftuScript motorunu çağırır, hesaplamayı EftuScript yapar ve sonucu C++'a döner.
+
+args = sys.args()
+user = "Efkan"
+files = 4
+if len(args) >= 1 {
+    user = args[0]
+}
+if len(args) >= 2 {
+    files = int(args[1])
+}
+
+t0 = time.ms()
+total_mb = 0
+files.times { |i|
+    total_mb += (i + 1) * 125
+}
+elapsed = time.ms() - t0
+
+print("EftuScript Arka Plan Motoru Raporu")
+print("----------------------------------")
+print("Kullanıcı   : " + user)
+print("Platform    : " + sys.os())
+print("Görev Sayısı: " + str(files) + " paralel iş")
+print("Toplam Veri : " + str(total_mb) + " MB hesaplandı")
+print("Motor Hızı  : " + str(elapsed) + " ms (Native EftuScript)")

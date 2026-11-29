@@ -1,0 +1,20 @@
+# EftuScript v0.7.7 — 100% Pure EftuScript valid & args Modules Test (0 lines of C!)
+
+# 1. valid module (37th module, 100% EftuScript!)
+assert(valid.email("efkan@eftuscript.dev") == true, "valid.email ok")
+assert(valid.email("not-an-email") == false, "valid.email bad")
+assert(valid.url("https://eftuscript.dev/docs") == true, "valid.url ok")
+assert(valid.url("ftp://bad") == false, "valid.url bad")
+assert(valid.int_str("-42") == true and valid.int_str("12a") == false, "valid.int_str")
+assert(valid.uuid(uuid.v4()) == true and valid.uuid("bad-uuid") == false, "valid.uuid")
+assert(valid.ip("192.168.1.1") == true and valid.ip("999.1.1.1") == false, "valid.ip")
+
+# 2. args module (38th module, 100% EftuScript!)
+parsed = args.parse(["--port=8080", "--host", "0.0.0.0", "--verbose", "-o", "app", "main.eftu"])
+assert(parsed.flags.port == "8080", "args --key=val")
+assert(parsed.flags.host == "0.0.0.0", "args --key val")
+assert(parsed.flags.verbose == true, "args --flag")
+assert(parsed.flags.o == "app", "args -k val")
+assert(len(parsed.pos) == 1 and parsed.pos[0] == "main.eftu", "args positional")
+
+print("v0.7.7 100% PURE EFTUSCRIPT (VALID + ARGS, 38 MODULES) PASSED!")

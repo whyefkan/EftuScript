@@ -1,0 +1,12 @@
+# EftuScript v0.7.3 — Pure x86_64 ELF64 Backend Test (0% GCC / 0% C / 0% Linker)
+a = 10
+b = 20
+m = a < b ? 100 : 200
+ok = (a == 10 and b == 20) or (a == 99)
+pid = os.pid()
+print(m)
+print(ok)
+if pid > 0 {
+    print("ELF64_OK")
+}
+sys.exit(0)

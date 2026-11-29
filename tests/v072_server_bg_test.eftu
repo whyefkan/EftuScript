@@ -1,0 +1,68 @@
+# EftuScript v0.7.2 — Bug Fixes & Server/Background Stdlib Lightweight Test (<50ms)
+
+# 1. JSON float encode/decode & escape roundtrip (fixes v0.7.1 float drop/truncation bug!)
+obj = {"pi": 3.14, "neg": -2.5, "tab": "a\tb", "items": [1.25, 2, 3.75]}
+raw = json.encode(obj)
+dec = json.decode(raw)
+assert(dec.pi == 3.14, "json float encode/decode")
+assert(dec.neg == -2.5, "json negative float")
+assert(dec.tab == "a\tb", "json tab escape")
+assert(dec.items[0] == 1.25 and dec.items[2] == 3.75, "json float array")
+
+# 2. String literal list.sort() fix (EK_CSTR comparison)
+words = ["zebra", "apple", "mango"]
+sorted = words.sort()
+assert(sorted[0] == "apple" and sorted[1] == "mango" and sorted[2] == "zebra", "string literal sort")
+
+# 3. Safety guards (directory read, bad string/fs args -> catchable errors, zero crashes)
+caught = 0
+try { fs.read("/tmp") } catch e { caught += 1 }
+try { fs.write(123, "x") } catch e { caught += 1 }
+try { "abc".split(123) } catch e { caught += 1 }
+try { "abc".replace(1, 2) } catch e { caught += 1 }
+try { "abc".index_of(99) } catch e { caught += 1 }
+assert(caught == 5, "all 5 v0.7.2 safety guards caught")
+
+# 4. os module (PID, CPU cores, CWD)
+assert(os.pid() > 0, "os.pid")
+assert(os.cpus() >= 1, "os.cpus")
+assert(os.cwd().len > 0, "os.cwd")
+
+# 5. net module (hostname, resolve, port_open)
+assert(net.hostname().len > 0, "net.hostname")
+assert(net.resolve("127.0.0.1") == "127.0.0.1", "net.resolve loopback")
+assert(net.port_open("127.0.0.1", 59997) == false, "net.port_open closed")
+
+# 6. cache module (thread-safe in-memory TTL cache)
+cache.clear()
+cache.set("user:1", {"role": "admin"}, 60)
+assert(cache.has("user:1") == true, "cache.has")
+assert(cache.get("user:1").role == "admin", "cache.get")
+cache.del("user:1")
+assert(cache.has("user:1") == false, "cache.del")
+
+# 7. queue module (thread-safe named FIFO job queue)
+queue.clear("jobs")
+queue.push("jobs", "job-1")
+queue.push("jobs", "job-2")
+assert(queue.len("jobs") == 2, "queue.len")
+assert(queue.pop("jobs") == "job-1", "queue.pop fifo 1")
+assert(queue.pop("jobs") == "job-2", "queue.pop fifo 2")
+assert(queue.pop("jobs") == nil, "queue.pop empty")
+
+# 8. kv module (persistent file-backed KV store)
+kv_path = "/tmp/eftu_v072_kv_test.json"
+if fs.exists(kv_path) { fs.remove(kv_path) }
+store = kv.open(kv_path)
+kv.set(store, "version", "0.7.2")
+kv.set(store, "ratio", 99.5)
+store2 = kv.open(kv_path)
+assert(kv.get(store2, "version") == "0.7.2", "kv persist str")
+assert(kv.get(store2, "ratio") == 99.5, "kv persist float")
+assert(kv.get(store2, "missing", "def") == "def", "kv default")
+assert(len(kv.keys(store2)) == 2, "kv.keys")
+kv.del(store2, "ratio")
+assert(len(kv.keys(store2)) == 1, "kv.del")
+fs.remove(kv_path)
+
+print("v0.7.2 BUGFIX & 28-MODULE SERVER/BG TEST PASSED!")

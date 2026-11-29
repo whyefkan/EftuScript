@@ -1,0 +1,48 @@
+# EftuScript Tam Güç Demosu: CLI + Dosya + JSON + CSV + Crypto + Math + Gömülü Veritabanı (DB)
+
+print(cli.color("=== EftuScript Native Full Power Demo ===", "cyan"))
+
+# 1. Terminal Progress Bar
+5.times { |i|
+    cli.progress(i + 1, 5, "Başlatılıyor")
+    time.sleep(20)
+}
+
+# 2. Dosya Oluşturma, Ekleme, Boyut & Okuma (fs)
+f = "/tmp/eftu_note.txt"
+fs.write(f, "Merhaba ")
+fs.append(f, "EftuScript!")
+print(cli.color("[FS] ", "green") + fs.read(f) + " (" + str(fs.size(f)) + " byte)")
+fs.remove(f)
+
+# 3. JSON & CSV Veri Çevirme
+user = {"name": "Efkan", "role": "Creator", "level": 99}
+jstr = json.encode(user)
+parsed = json.decode(jstr)
+print(cli.color("[JSON] ", "yellow") + jstr + " -> name=" + parsed.name)
+
+csv_data = "ad,puan\nEfkan,100\nEftu,99"
+rows = csv.parse(csv_data)
+print(cli.color("[CSV] ", "yellow") + "Satır sayısı: " + str(len(rows)) + " | İlk veri: " + rows[1][0] + "=" + rows[1][1])
+
+# 4. Şifreleme / Hash & Math
+h = crypto.hash("EftuScript")
+print(cli.color("[CRYPTO] ", "magenta") + "hash('EftuScript') = " + h)
+print(cli.color("[MATH] ", "blue") + "sqrt(144)=" + str(math.sqrt(144)) + " pow(2,10)=" + str(math.pow(2, 10)))
+
+# 5. Gömülü SQL-Tarzı Kalıcı Veritabanı (db)
+db_path = "/tmp/eftu_demo.db"
+fs.remove(db_path)
+conn = db.open(db_path)
+db.insert(conn, "users", {"id": 1, "name": "Efkan", "city": "TR"})
+db.insert(conn, "users", {"id": 2, "name": "Tuana", "city": "TR"})
+
+found = db.select(conn, "users", "id", 1)
+print(cli.color("[DB] ", "green") + "Toplam kayıt: " + str(db.count(conn, "users")) + " | ID=1 -> " + found[0].name)
+
+db.delete(conn, "users", "id", 2)
+print(cli.color("[DB] ", "green") + "Silme sonrası kayıt: " + str(db.count(conn, "users")))
+fs.remove(db_path)
+
+st = gc.stats()
+print(cli.color("✓ Tüm native kütüphaneler sorunsuz çalıştı! (Allocs: " + str(st.allocs) + ")", "bold"))

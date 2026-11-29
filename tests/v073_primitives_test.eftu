@@ -1,0 +1,33 @@
+# EftuScript v0.7.3 — Boundary-Removing OS Primitives Test (<20ms)
+
+# 1. Binary I/O: fs.write_bytes & fs.read_bytes
+bin_path = "/tmp/eftu_v073_bytes.bin"
+fs.write_bytes(bin_path, [0, 69, 70, 84, 85, 255])
+got = fs.read_bytes(bin_path)
+assert(len(got) == 6, "read_bytes len")
+assert(got[0] == 0 and got[1] == 69 and got[5] == 255, "read_bytes values")
+fs.remove(bin_path)
+
+# 2. Terminal dimensions: term.size()
+ts = term.size()
+assert(ts.cols > 0 and ts.rows > 0, "term.size positive")
+
+# 3. Thread synchronization primitive: sync.lock / sync.unlock
+assert(sync.lock("state") == true, "sync.lock named")
+assert(sync.unlock("state") == true, "sync.unlock named")
+assert(sync.lock() == true, "sync.lock default")
+assert(sync.unlock() == true, "sync.unlock default")
+
+# 4. Raw TCP Sockets (100% EftuScript loopback server + client roundtrip!)
+sfd = tcp.listen(19731)
+cfd = tcp.connect("127.0.0.1", 19731)
+afd = tcp.accept(sfd)
+sent = tcp.send(cfd, "PING_EFTU_073")
+assert(sent == 13, "tcp.send bytes")
+msg = tcp.recv(afd, 64)
+assert(msg == "PING_EFTU_073", "tcp.recv roundtrip")
+tcp.close(afd)
+tcp.close(cfd)
+tcp.close(sfd)
+
+print("v0.7.3 OS PRIMITIVES (TCP + BINARY + TERM + SYNC) PASSED!")
