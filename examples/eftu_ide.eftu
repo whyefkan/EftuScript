@@ -1,5 +1,6 @@
 # EftuIDE — Official Lightweight VS Code-Style Editor for EftuScript (100% EftuScript, 0% Third-Party GUI!)
-# Features: Click-anywhere exact cursor, Arrows/Home/End/Tab, Ctrl+A/C/V/X/Z/S/R, F5 Run, Live Console, Syntax Highlighting
+# Features: Multi-Tab (+ NEW, OPEN from disk, x Close Tab), Click-anywhere exact caret,
+#           Arrows/Home/End/Tab, Ctrl+A/C/V/X/Z/S/R, F5 Run, UNDO button, Live Console, Syntax Highlighting
 # Run live editor:  eftu examples/eftu_ide.eftu
 # Render preview:   eftu examples/eftu_ide.eftu --screenshot /tmp/ide.ppm
 
@@ -78,11 +79,15 @@ fn clone_lines(src_lines) {
     return out
 }
 
+fn make_tab(name: str, fpath: str, code_lines) {
+    return {"name": name, "path": fpath, "lines": clone_lines(code_lines), "cur_line": 0, "cur_col": 0, "sel_all": false, "undo": []}
+}
+
 fn draw_btn(c, ev, x, y, w, h, lbl, bg, bg_h) -> bool {
     mx = ev.get("mx", -1)
     my = ev.get("my", -1)
     hov = mx >= x and mx < x + w and my >= y and my < y + h
-    gui.round_rect(c, x, y, w, h, 5, hov ? bg_h : bg)
+    gui.round_rect(c, x, y, w, h, 4, hov ? bg_h : bg)
     tx = x + (w - len(lbl) * 6) // 2
     ty = y + (h - 7) // 2
     gui.text(c, tx, ty, lbl, 0xFFFFFF, 1)
@@ -157,64 +162,102 @@ fn run_editor_code(lines, fname) {
     return {"ok": res.ok, "lines": out_lines}
 }
 
-fn push_undo(st) {
-    st.undo.push({"lines": clone_lines(st.lines), "line": st.cur_line, "col": st.cur_col})
-    if len(st.undo) > 30 { st.undo = st.undo.slice(1, len(st.undo)) }
+fn push_undo(doc) {
+    doc.undo.push({"lines": clone_lines(doc.lines), "line": doc.cur_line, "col": doc.cur_col})
+    if len(doc.undo) > 40 { doc.undo = doc.undo.slice(1, len(doc.undo)) }
 }
 
-fn clamp_cursor(st) {
-    if len(st.lines) == 0 { st.lines = [""] }
-    if st.cur_line < 0 { st.cur_line = 0 }
-    if st.cur_line >= len(st.lines) { st.cur_line = len(st.lines) - 1 }
-    ln_len = len(st.lines[st.cur_line])
-    if st.cur_col < 0 { st.cur_col = 0 }
-    if st.cur_col > ln_len { st.cur_col = ln_len }
+fn clamp_cursor(doc) {
+    if len(doc.lines) == 0 { doc.lines = [""] }
+    if doc.cur_line < 0 { doc.cur_line = 0 }
+    if doc.cur_line >= len(doc.lines) { doc.cur_line = len(doc.lines) - 1 }
+    ln_len = len(doc.lines[doc.cur_line])
+    if doc.cur_col < 0 { doc.cur_col = 0 }
+    if doc.cur_col > ln_len { doc.cur_col = ln_len }
+}
+
+fn open_or_add_tab(st, name: str, fpath: str, code_lines) {
+    i = 0
+    while i < len(st.tabs) {
+        if st.tabs[i].name == name and st.tabs[i].path == fpath {
+            st.active = i
+            return nil
+        }
+        i += 1
+    }
+    st.tabs.push(make_tab(name, fpath, code_lines))
+    st.active = len(st.tabs) - 1
+    return nil
+}
+
+fn close_tab(st, idx: int) {
+    if len(st.tabs) <= 1 {
+        st.tabs[0] = make_tab("untitled.eftu", "/tmp/untitled.eftu", ['# Yeni EftuScript Dosyasi', 'print("Merhaba!")'])
+        st.active = 0
+        st.status_msg = "YENI BOS DOSYA"
+        return nil
+    }
+    nt = []
+    i = 0
+    while i < len(st.tabs) {
+        if i != idx { nt.push(st.tabs[i]) }
+        i += 1
+    }
+    st.tabs = nt
+    if st.active >= len(st.tabs) { st.active = len(st.tabs) - 1 }
+    st.status_msg = "SEKME KAPATILDI"
+    return nil
 }
 
 fn render_ide(c, ev, st) {
     gui.clear(c, C_BG)
+    mx = ev.get("mx", -1)
+    my = ev.get("my", -1)
+    clk = ev.get("clicked", false)
+    ch = ev.get("ch", "")
 
-    # 1. Top Toolbar (38px)
+    # 1. Top Toolbar (38px): Brand + Action Buttons (+NEW, OPEN, UNDO, SAVE, >RUN)
     gui.rect(c, 0, 0, W, 38, C_TOP)
     gui.rect(c, 0, 38, W, 1, C_BORDER)
     gui.circle(c, 20, 19, 6, C_ACCENT)
     gui.text(c, 34, 15, "EFTUIDE", 0xFFFFFF, 1)
-    gui.text(c, 92, 15, "V1.1.0", C_MUTED, 1)
+    gui.text(c, 90, 15, "V1.1.0", C_MUTED, 1)
 
-    fname = SAMPLES[st.active_file].name
-    gui.round_rect(c, 168, 7, 130, 26, 5, C_BG)
-    gui.rect(c, 168, 7, 130, 2, C_ACCENT)
-    gui.text(c, 180, 16, fname, 0xFFFFFF, 1)
+    new_clk  = draw_btn(c, ev, 168, 7, 64, 24, "+ NEW",  0x3F3F46, 0x52525B)
+    open_clk = draw_btn(c, ev, 238, 7, 62, 24, "OPEN",   0x3F3F46, 0x52525B)
+    undo_clk = draw_btn(c, ev, 306, 7, 62, 24, "UNDO",   0x3F3F46, 0x52525B)
+    save_clk = draw_btn(c, ev, W - 172, 7, 74, 24, "SAVE",  C_ACCENT, C_ACCENT_H)
+    run_clk  = draw_btn(c, ev, W - 90,  7, 78, 24, "> RUN", C_RUN,    C_RUN_H)
 
-    run_clk = draw_btn(c, ev, W - 260, 7, 78, 24, "> RUN", C_RUN, C_RUN_H)
-    save_clk = draw_btn(c, ev, W - 174, 7, 76, 24, "SAVE", C_ACCENT, C_ACCENT_H)
-    clr_clk = draw_btn(c, ev, W - 90, 7, 76, 24, "CLEAR", 0x4B5563, 0x6B7280)
+    if new_clk {
+        st.new_seq += 1
+        nn = "yeni_" + str(st.new_seq) + ".eftu"
+        open_or_add_tab(st, nn, "/tmp/" + nn, ['# ' + nn, 'print("Merhaba EftuScript!")'])
+        st.status_msg = "YENI DOSYA: " + nn
+    }
+    if open_clk {
+        st.open_mode = not st.open_mode
+        if st.open_mode { st.open_path = "examples/hello.eftu" }
+    }
 
     # 2. Left Sidebar Explorer (160px)
     gui.rect(c, 0, 39, 160, H - 63, C_SIDE)
     gui.rect(c, 160, 39, 1, H - 63, C_BORDER)
-    gui.text(c, 14, 52, "EXPLORER", C_MUTED, 1)
-    gui.rect(c, 12, 66, 136, 1, C_BORDER)
+    gui.text(c, 14, 50, "EXPLORER", C_MUTED, 1)
+    gui.rect(c, 12, 64, 136, 1, C_BORDER)
 
-    mx = ev.get("mx", -1)
-    my = ev.get("my", -1)
-    clk = ev.get("clicked", false)
     fi = 0
     while fi < len(SAMPLES) {
-        fy = 76 + fi * 28
-        fhov = mx >= 6 and mx < 154 and my >= fy and my < fy + 24
-        if fi == st.active_file { gui.round_rect(c, 6, fy, 148, 24, 4, 0x37373D) }
-        else if fhov { gui.round_rect(c, 6, fy, 148, 24, 4, 0x2A2D2E) }
-        gui.circle(c, 18, fy + 12, 3, fi == st.active_file ? C_ACCENT : C_MUTED)
-        gui.text(c, 28, fy + 8, SAMPLES[fi].name, fi == st.active_file ? 0xFFFFFF : C_TEXT, 1)
+        fy = 72 + fi * 26
+        fhov = mx >= 6 and mx < 154 and my >= fy and my < fy + 22
+        is_act = st.tabs[st.active].name == SAMPLES[fi].name
+        if is_act { gui.round_rect(c, 6, fy, 148, 22, 4, 0x37373D) }
+        else if fhov { gui.round_rect(c, 6, fy, 148, 22, 4, 0x2A2D2E) }
+        gui.circle(c, 18, fy + 11, 3, is_act ? C_ACCENT : C_MUTED)
+        gui.text(c, 28, fy + 7, SAMPLES[fi].name, is_act ? 0xFFFFFF : C_TEXT, 1)
         if fhov and clk {
-            push_undo(st)
-            st.active_file = fi
-            st.lines = clone_lines(SAMPLES[fi].code)
-            st.cur_line = 0
-            st.cur_col = 0
-            st.sel_all = false
-            st.status_msg = "YUKLENDI: " + SAMPLES[fi].name
+            open_or_add_tab(st, SAMPLES[fi].name, "/tmp/" + SAMPLES[fi].name, SAMPLES[fi].code)
+            st.status_msg = "ACILDI: " + SAMPLES[fi].name
         }
         fi += 1
     }
@@ -229,205 +272,242 @@ fn render_ide(c, ev, st) {
     gui.text(c, 14, H - 68,  "CTRL+S: KAYDET", C_MUTED, 1)
     gui.text(c, 14, H - 54,  "F5/CTRL+R: CALISTIR", C_MUTED, 1)
 
-    # 3. Main Code Editor Area (x=161..960, y=39..415)
+    # 3. Multi-Tab Strip (x=161..960, y=39..68)
     ed_x = 161
-    ed_y = 39
-    ed_h = 376
+    gui.rect(c, ed_x, 39, W - ed_x, 29, C_SIDE)
+    gui.rect(c, ed_x, 68, W - ed_x, 1, C_BORDER)
+    ti = 0
+    tx = ed_x + 4
+    close_req = -1
+    while ti < len(st.tabs) and tx < W - 90 {
+        tname = st.tabs[ti].name
+        tw = len(tname) * 6 + 34
+        if tw < 96 { tw = 96 }
+        if tw > 160 { tw = 160 }
+        is_cur = ti == st.active
+        gui.rect(c, tx, 41, tw, 27, is_cur ? C_BG : 0x2D2D30)
+        if is_cur { gui.rect(c, tx, 41, tw, 2, C_ACCENT) }
+        gui.text(c, tx + 8, 51, tname, is_cur ? 0xFFFFFF : C_MUTED, 1)
+        # Close button 'x'
+        xb_x = tx + tw - 18
+        xhov = mx >= xb_x and mx < xb_x + 14 and my >= 45 and my < 63
+        gui.text(c, xb_x + 3, 51, "x", xhov ? C_ERR : C_MUTED, 1)
+        if clk and xhov { close_req = ti }
+        else if clk and mx >= tx and mx < xb_x and my >= 41 and my < 68 { st.active = ti }
+        tx += tw + 2
+        ti += 1
+    }
+    if close_req >= 0 { close_tab(st, close_req) }
+
+    # Optional Quick-Open Bar (when OPEN clicked)
+    ed_y = 69
+    if st.open_mode {
+        gui.rect(c, ed_x, 69, W - ed_x, 32, 0x252526)
+        gui.rect(c, ed_x, 100, W - ed_x, 1, C_ACCENT)
+        gui.text(c, ed_x + 10, 81, "DOSYA YOLU:", C_ACCENT, 1)
+        gui.round_rect(c, ed_x + 92, 74, 480, 22, 4, C_BG)
+        gui.text(c, ed_x + 100, 81, st.open_path, 0xFFFFFF, 1)
+        load_clk = draw_btn(c, ev, ed_x + 580, 74, 64, 22, "AC", C_RUN, C_RUN_H)
+        canc_clk = draw_btn(c, ev, ed_x + 650, 74, 64, 22, "IPTAL", 0x4B5563, 0x6B7280)
+        if ch == "ESC" or canc_clk { st.open_mode = false; ch = "" }
+        else if ch == "ENTER" or load_clk {
+            p = st.open_path.trim()
+            if p != "" and fs.exists(p) {
+                raw = fs.read(p)
+                open_or_add_tab(st, path.base(p), p, raw.split("\n"))
+                st.status_msg = "ACILDI: " + p
+            } else {
+                st.status_msg = "BULUNAMADI: " + p
+            }
+            st.open_mode = false
+            ch = ""
+        } else if ch == "BACKSPACE" {
+            if len(st.open_path) > 0 { st.open_path = st.open_path.slice(0, len(st.open_path) - 1) }
+            ch = ""
+        } else if len(ch) == 1 {
+            if len(st.open_path) < 70 { st.open_path = st.open_path + ch }
+            ch = ""
+        } else { ch = "" }
+        ed_y = 101
+    }
+
+    doc = st.tabs[st.active]
+    ed_h = 415 - ed_y
     gutter_w = 46
     text_x = ed_x + gutter_w + 12
     gui.rect(c, ed_x, ed_y, gutter_w, ed_h, 0x1E1E1E)
     gui.rect(c, ed_x + gutter_w, ed_y, 1, ed_h, 0x2D2D30)
 
     # Click ANYWHERE in editor -> exact (cur_line, cur_col) caret positioning!
-    if clk and mx >= ed_x and mx < W and my >= ed_y and my < ed_y + ed_h {
-        li = (my - ed_y - 10) // 18
+    if clk and mx >= ed_x and mx < W and my >= ed_y and my < 415 {
+        li = (my - ed_y - 8) // 18
         if li < 0 { li = 0 }
-        if li >= len(st.lines) { li = len(st.lines) - 1 }
+        if li >= len(doc.lines) { li = len(doc.lines) - 1 }
         col_i = (mx - text_x + 3) // 7
         if col_i < 0 { col_i = 0 }
-        if col_i > len(st.lines[li]) { col_i = len(st.lines[li]) }
-        st.cur_line = li
-        st.cur_col = col_i
-        st.sel_all = false
+        if col_i > len(doc.lines[li]) { col_i = len(doc.lines[li]) }
+        doc.cur_line = li
+        doc.cur_col = col_i
+        doc.sel_all = false
     }
 
-    # Full Keyboard Editing & Shortcuts
-    ch = ev.get("ch", "")
+    # Keyboard Editing & Shortcuts
+    if undo_clk { ch = "CTRL_Z" }
     if ch == "CTRL_A" {
-        st.sel_all = true
+        doc.sel_all = true
     } else if ch == "ESC" {
-        st.sel_all = false
+        doc.sel_all = false
     } else if ch == "CTRL_R" or ch == "F5" {
         run_clk = true
     } else if ch == "CTRL_S" {
         save_clk = true
     } else if ch == "CTRL_C" {
-        st.clip = st.sel_all ? st.lines.join("\n") : st.lines[st.cur_line]
+        st.clip = doc.sel_all ? doc.lines.join("\n") : doc.lines[doc.cur_line]
         st.status_msg = "KOPYALANDI"
     } else if ch == "CTRL_X" {
-        push_undo(st)
-        if st.sel_all {
-            st.clip = st.lines.join("\n")
-            st.lines = [""]
-            st.cur_line = 0
-            st.cur_col = 0
-            st.sel_all = false
+        push_undo(doc)
+        if doc.sel_all {
+            st.clip = doc.lines.join("\n")
+            doc.lines = [""]; doc.cur_line = 0; doc.cur_col = 0; doc.sel_all = false
         } else {
-            st.clip = st.lines[st.cur_line]
-            st.lines[st.cur_line] = ""
-            st.cur_col = 0
+            st.clip = doc.lines[doc.cur_line]; doc.lines[doc.cur_line] = ""; doc.cur_col = 0
         }
         st.status_msg = "KESILDI"
     } else if ch == "CTRL_V" {
         if st.clip != "" {
-            push_undo(st)
-            if st.sel_all { st.lines = [""]; st.cur_line = 0; st.cur_col = 0; st.sel_all = false }
+            push_undo(doc)
+            if doc.sel_all { doc.lines = [""]; doc.cur_line = 0; doc.cur_col = 0; doc.sel_all = false }
             p_lines = st.clip.split("\n")
-            cur = st.lines[st.cur_line]
-            left = cur.slice(0, st.cur_col)
-            right = cur.slice(st.cur_col, len(cur))
+            cur = doc.lines[doc.cur_line]
+            left = cur.slice(0, doc.cur_col)
+            right = cur.slice(doc.cur_col, len(cur))
             if len(p_lines) == 1 {
-                st.lines[st.cur_line] = left + p_lines[0] + right
-                st.cur_col += len(p_lines[0])
+                doc.lines[doc.cur_line] = left + p_lines[0] + right
+                doc.cur_col += len(p_lines[0])
             } else {
                 nl = []
                 i = 0
-                while i < st.cur_line { nl.push(st.lines[i]); i += 1 }
+                while i < doc.cur_line { nl.push(doc.lines[i]); i += 1 }
                 nl.push(left + p_lines[0])
                 pi = 1
                 while pi < len(p_lines) - 1 { nl.push(p_lines[pi]); pi += 1 }
                 last_p = p_lines[len(p_lines) - 1]
                 nl.push(last_p + right)
-                i = st.cur_line + 1
-                while i < len(st.lines) { nl.push(st.lines[i]); i += 1 }
-                st.lines = nl
-                st.cur_line += len(p_lines) - 1
-                st.cur_col = len(last_p)
+                i = doc.cur_line + 1
+                while i < len(doc.lines) { nl.push(doc.lines[i]); i += 1 }
+                doc.lines = nl
+                doc.cur_line += len(p_lines) - 1
+                doc.cur_col = len(last_p)
             }
             st.status_msg = "YAPISTIRILDI"
         }
     } else if ch == "CTRL_Z" {
-        if len(st.undo) > 0 {
-            prev = st.undo.pop()
-            st.lines = prev.lines
-            st.cur_line = prev.line
-            st.cur_col = prev.col
-            st.sel_all = false
+        if len(doc.undo) > 0 {
+            prev = doc.undo.pop()
+            doc.lines = prev.lines; doc.cur_line = prev.line; doc.cur_col = prev.col; doc.sel_all = false
             st.status_msg = "GERI ALINDI"
+        } else {
+            st.status_msg = "GERI ALINACAK ISLEM YOK"
         }
     } else if ch == "LEFT" {
-        st.sel_all = false
-        if st.cur_col > 0 { st.cur_col -= 1 }
-        else if st.cur_line > 0 { st.cur_line -= 1; st.cur_col = len(st.lines[st.cur_line]) }
+        doc.sel_all = false
+        if doc.cur_col > 0 { doc.cur_col -= 1 }
+        else if doc.cur_line > 0 { doc.cur_line -= 1; doc.cur_col = len(doc.lines[doc.cur_line]) }
     } else if ch == "RIGHT" {
-        st.sel_all = false
-        if st.cur_col < len(st.lines[st.cur_line]) { st.cur_col += 1 }
-        else if st.cur_line + 1 < len(st.lines) { st.cur_line += 1; st.cur_col = 0 }
+        doc.sel_all = false
+        if doc.cur_col < len(doc.lines[doc.cur_line]) { doc.cur_col += 1 }
+        else if doc.cur_line + 1 < len(doc.lines) { doc.cur_line += 1; doc.cur_col = 0 }
     } else if ch == "UP" {
-        st.sel_all = false
-        if st.cur_line > 0 { st.cur_line -= 1; clamp_cursor(st) }
+        doc.sel_all = false
+        if doc.cur_line > 0 { doc.cur_line -= 1; clamp_cursor(doc) }
     } else if ch == "DOWN" {
-        st.sel_all = false
-        if st.cur_line + 1 < len(st.lines) { st.cur_line += 1; clamp_cursor(st) }
+        doc.sel_all = false
+        if doc.cur_line + 1 < len(doc.lines) { doc.cur_line += 1; clamp_cursor(doc) }
     } else if ch == "HOME" {
-        st.sel_all = false
-        st.cur_col = 0
+        doc.sel_all = false; doc.cur_col = 0
     } else if ch == "END" {
-        st.sel_all = false
-        st.cur_col = len(st.lines[st.cur_line])
+        doc.sel_all = false; doc.cur_col = len(doc.lines[doc.cur_line])
     } else if ch == "TAB" {
-        push_undo(st)
-        cur = st.lines[st.cur_line]
-        st.lines[st.cur_line] = cur.slice(0, st.cur_col) + "    " + cur.slice(st.cur_col, len(cur))
-        st.cur_col += 4
-        st.sel_all = false
+        push_undo(doc)
+        cur = doc.lines[doc.cur_line]
+        doc.lines[doc.cur_line] = cur.slice(0, doc.cur_col) + "    " + cur.slice(doc.cur_col, len(cur))
+        doc.cur_col += 4; doc.sel_all = false
     } else if ch == "ENTER" {
-        push_undo(st)
-        if st.sel_all { st.lines = [""]; st.cur_line = 0; st.cur_col = 0; st.sel_all = false }
-        else if len(st.lines) < 20 {
-            cur = st.lines[st.cur_line]
-            left = cur.slice(0, st.cur_col)
-            right = cur.slice(st.cur_col, len(cur))
+        push_undo(doc)
+        if doc.sel_all { doc.lines = [""]; doc.cur_line = 0; doc.cur_col = 0; doc.sel_all = false }
+        else if len(doc.lines) < 18 {
+            cur = doc.lines[doc.cur_line]
+            left = cur.slice(0, doc.cur_col)
+            right = cur.slice(doc.cur_col, len(cur))
             new_l = []
             li = 0
-            while li < len(st.lines) {
-                if li == st.cur_line { new_l.push(left); new_l.push(right) }
-                else { new_l.push(st.lines[li]) }
+            while li < len(doc.lines) {
+                if li == doc.cur_line { new_l.push(left); new_l.push(right) }
+                else { new_l.push(doc.lines[li]) }
                 li += 1
             }
-            st.lines = new_l
-            st.cur_line += 1
-            st.cur_col = 0
+            doc.lines = new_l; doc.cur_line += 1; doc.cur_col = 0
         }
     } else if ch == "BACKSPACE" {
-        push_undo(st)
-        if st.sel_all {
-            st.lines = [""]; st.cur_line = 0; st.cur_col = 0; st.sel_all = false
-        } else {
-            s = st.lines[st.cur_line]
-            if st.cur_col > 0 {
-                st.lines[st.cur_line] = s.slice(0, st.cur_col - 1) + s.slice(st.cur_col, len(s))
-                st.cur_col -= 1
-            } else if st.cur_line > 0 {
-                prev_len = len(st.lines[st.cur_line - 1])
-                st.lines[st.cur_line - 1] = st.lines[st.cur_line - 1] + s
+        push_undo(doc)
+        if doc.sel_all { doc.lines = [""]; doc.cur_line = 0; doc.cur_col = 0; doc.sel_all = false }
+        else {
+            s = doc.lines[doc.cur_line]
+            if doc.cur_col > 0 {
+                doc.lines[doc.cur_line] = s.slice(0, doc.cur_col - 1) + s.slice(doc.cur_col, len(s))
+                doc.cur_col -= 1
+            } else if doc.cur_line > 0 {
+                prev_len = len(doc.lines[doc.cur_line - 1])
+                doc.lines[doc.cur_line - 1] = doc.lines[doc.cur_line - 1] + s
                 new_l = []
                 li = 0
-                while li < len(st.lines) {
-                    if li != st.cur_line { new_l.push(st.lines[li]) }
-                    li += 1
-                }
-                st.lines = new_l
-                st.cur_line -= 1
-                st.cur_col = prev_len
+                while li < len(doc.lines) { if li != doc.cur_line { new_l.push(doc.lines[li]) }; li += 1 }
+                doc.lines = new_l; doc.cur_line -= 1; doc.cur_col = prev_len
             }
         }
     } else if ch == "DELETE" {
-        push_undo(st)
-        if st.sel_all {
-            st.lines = [""]; st.cur_line = 0; st.cur_col = 0; st.sel_all = false
-        } else {
-            s = st.lines[st.cur_line]
-            if st.cur_col < len(s) {
-                st.lines[st.cur_line] = s.slice(0, st.cur_col) + s.slice(st.cur_col + 1, len(s))
-            } else if st.cur_line + 1 < len(st.lines) {
-                st.lines[st.cur_line] = s + st.lines[st.cur_line + 1]
+        push_undo(doc)
+        if doc.sel_all { doc.lines = [""]; doc.cur_line = 0; doc.cur_col = 0; doc.sel_all = false }
+        else {
+            s = doc.lines[doc.cur_line]
+            if doc.cur_col < len(s) {
+                doc.lines[doc.cur_line] = s.slice(0, doc.cur_col) + s.slice(doc.cur_col + 1, len(s))
+            } else if doc.cur_line + 1 < len(doc.lines) {
+                doc.lines[doc.cur_line] = s + doc.lines[doc.cur_line + 1]
                 new_l = []
                 li = 0
-                while li < len(st.lines) {
-                    if li != st.cur_line + 1 { new_l.push(st.lines[li]) }
-                    li += 1
-                }
-                st.lines = new_l
+                while li < len(doc.lines) { if li != doc.cur_line + 1 { new_l.push(doc.lines[li]) }; li += 1 }
+                doc.lines = new_l
             }
         }
-    } else if ch != "" {
-        push_undo(st)
-        if st.sel_all { st.lines = [ch]; st.cur_line = 0; st.cur_col = 1; st.sel_all = false }
+    } else if len(ch) == 1 {
+        push_undo(doc)
+        if doc.sel_all { doc.lines = [ch]; doc.cur_line = 0; doc.cur_col = 1; doc.sel_all = false }
         else {
-            s = st.lines[st.cur_line]
+            s = doc.lines[doc.cur_line]
             if len(s) < 96 {
-                st.lines[st.cur_line] = s.slice(0, st.cur_col) + ch + s.slice(st.cur_col, len(s))
-                st.cur_col += 1
+                doc.lines[doc.cur_line] = s.slice(0, doc.cur_col) + ch + s.slice(doc.cur_col, len(s))
+                doc.cur_col += 1
             }
         }
     }
-    clamp_cursor(st)
+    clamp_cursor(doc)
 
     # Render lines with syntax highlighting & exact caret
+    max_vis = (ed_h - 10) // 18
     li = 0
-    while li < len(st.lines) and li < 20 {
-        ly = ed_y + 10 + li * 18
-        if st.sel_all {
+    while li < len(doc.lines) and li < max_vis {
+        ly = ed_y + 8 + li * 18
+        if doc.sel_all {
             gui.rect_alpha(c, ed_x + gutter_w + 2, ly - 3, W - ed_x - gutter_w - 6, 17, C_ACCENT, 95)
-        } else if li == st.cur_line {
+        } else if li == doc.cur_line {
             gui.rect(c, ed_x + gutter_w + 2, ly - 3, W - ed_x - gutter_w - 6, 17, C_LINE_HL)
         }
         lnum = str(li + 1)
-        gui.text(c, ed_x + 36 - len(lnum) * 6, ly, lnum, li == st.cur_line ? 0xFFFFFF : C_MUTED, 1)
-        draw_highlighted_line(c, text_x, ly, st.lines[li], 102)
-        if li == st.cur_line and not st.sel_all {
-            cx = text_x + st.cur_col * 7
+        gui.text(c, ed_x + 36 - len(lnum) * 6, ly, lnum, li == doc.cur_line ? 0xFFFFFF : C_MUTED, 1)
+        draw_highlighted_line(c, text_x, ly, doc.lines[li], 102)
+        if li == doc.cur_line and not doc.sel_all {
+            cx = text_x + doc.cur_col * 7
             if cx < W - 10 { gui.rect(c, cx, ly - 2, 2, 12, 0xFFFFFF) }
         }
         li += 1
@@ -435,22 +515,14 @@ fn render_ide(c, ev, st) {
 
     # Handle Toolbar Actions
     if run_clk {
-        r = run_editor_code(st.lines, fname)
+        r = run_editor_code(doc.lines, doc.name)
         st.console_ok = r.ok
         st.console_lines = r.lines
         st.status_msg = r.ok ? "CALISTIRILDI (OK)" : "HATA ALINDI"
     }
     if save_clk {
-        fs.write("/tmp/" + fname, st.lines.join("\n") + "\n")
-        st.status_msg = "KAYDEDILDI: /tmp/" + fname
-    }
-    if clr_clk {
-        push_undo(st)
-        st.lines = [""]
-        st.cur_line = 0
-        st.cur_col = 0
-        st.sel_all = false
-        st.status_msg = "TEMIZLENDI"
+        fs.write(doc.path, doc.lines.join("\n") + "\n")
+        st.status_msg = "KAYDEDILDI: " + doc.path
     }
 
     # 4. Bottom Output Console Panel (y=416..576)
@@ -472,18 +544,21 @@ fn render_ide(c, ev, st) {
 
     # 5. Bottom Status Bar (24px, VS Code Blue)
     gui.rect(c, 0, H - 24, W, 24, C_STATUS)
-    gui.text(c, 12, H - 16, "EFTUSCRIPT 1.1.0  |  " + fname, 0xFFFFFF, 1)
-    gui.text(c, W - 268, H - 16, "LN " + str(st.cur_line + 1) + ", COL " + str(st.cur_col + 1) + "  |  UTF-8  |  0% DEPS", 0xFFFFFF, 1)
+    gui.text(c, 12, H - 16, "EFTUSCRIPT 1.1.0  |  " + doc.path, 0xFFFFFF, 1)
+    gui.text(c, W - 268, H - 16, "LN " + str(doc.cur_line + 1) + ", COL " + str(doc.cur_col + 1) + "  |  UTF-8  |  0% DEPS", 0xFFFFFF, 1)
 }
 
+t0_doc = make_tab(SAMPLES[0].name, "/tmp/" + SAMPLES[0].name, SAMPLES[0].code)
+t0_doc.cur_line = 5
+t0_doc.cur_col = 14
+t1_doc = make_tab(SAMPLES[1].name, "/tmp/" + SAMPLES[1].name, SAMPLES[1].code)
 st = {
-    "active_file": 0,
-    "lines": clone_lines(SAMPLES[0].code),
-    "cur_line": 5,
-    "cur_col": 14,
-    "sel_all": false,
+    "tabs": [t0_doc, t1_doc],
+    "active": 0,
+    "new_seq": 0,
+    "open_mode": false,
+    "open_path": "",
     "clip": "",
-    "undo": [],
     "console_ok": true,
     "console_lines": ["> Hazir! Kodu calistirmak icin RUN veya F5'e bas."],
     "status_msg": "HAZIR"
@@ -491,11 +566,12 @@ st = {
 
 args = sys.args()
 if len(args) >= 2 and args[0] == "--screenshot" {
-    r = run_editor_code(st.lines, SAMPLES[st.active_file].name)
+    doc = st.tabs[st.active]
+    r = run_editor_code(doc.lines, doc.name)
     st.console_ok = r.ok
     st.console_lines = r.lines
     st.status_msg = r.ok ? "CALISTIRILDI (OK)" : "HATA ALINDI"
-    render_ide(c, {"mx": 740, "my": 18, "down": false, "clicked": false, "ch": ""}, st)
+    render_ide(c, {"mx": 890, "my": 18, "down": false, "clicked": false, "ch": ""}, st)
     gui.save_ppm(c, args[1])
     gui.free(c)
     print("Saved EftuIDE preview to:", args[1])
