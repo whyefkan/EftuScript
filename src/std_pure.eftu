@@ -272,6 +272,100 @@ fn std_router_match(pattern: str, req_path: str) {
     return {"ok": true, "params": params}
 }
 
+fn std_ui_theme(name: str) {
+    if name == "light" {
+        return {"bg": 0xF1F5F9, "panel": 0xFFFFFF, "border": 0xCBD5E1, "accent": 0x2563EB, "accent_hover": 0x3B82F6, "accent_active": 0x1D4ED8, "text": 0x0F172A, "muted": 0x64748B, "success": 0x16A34A, "track": 0xE2E8F0, "btn_text": 0xFFFFFF}
+    }
+    return {"bg": 0x0F172A, "panel": 0x1E293B, "border": 0x334155, "accent": 0x3B82F6, "accent_hover": 0x60A5FA, "accent_active": 0x2563EB, "text": 0xF8FAFC, "muted": 0x94A3B8, "success": 0x22C55E, "track": 0x334155, "btn_text": 0xFFFFFF}
+}
+
+fn std_ui_panel(c: int, x: int, y: int, w: int, h: int, title: str, th) {
+    gui.rect_alpha(c, x + 4, y + 6, w, h, 0x000000, 75)
+    gui.round_rect(c, x - 1, y - 1, w + 2, h + 2, 11, th.border)
+    gui.round_rect(c, x, y, w, h, 10, th.panel)
+    if title != "" {
+        gui.round_rect(c, x, y, w, 34, 10, th.border)
+        gui.rect(c, x, y + 24, w, 10, th.border)
+        gui.circle(c, x + 16, y + 17, 5, 0xEF4444)
+        gui.circle(c, x + 32, y + 17, 5, 0xF59E0B)
+        gui.circle(c, x + 48, y + 17, 5, 0x22C55E)
+        gui.text(c, x + 66, y + 10, title, th.text, 2)
+    }
+    return nil
+}
+
+fn std_ui_label(c: int, x: int, y: int, txt: str, sc: int, th) {
+    gui.text(c, x, y, txt, th.text, sc)
+    return nil
+}
+
+fn std_ui_button(c: int, ev, x: int, y: int, w: int, h: int, label: str, th) -> bool {
+    mx = ev.get("mx", -1)
+    my = ev.get("my", -1)
+    hov = mx >= x and mx < x + w and my >= y and my < y + h
+    clk = hov and ev.get("clicked", false)
+    col = th.accent
+    if hov and ev.get("down", false) { col = th.accent_active }
+    else if hov { col = th.accent_hover }
+    gui.rect_alpha(c, x + 2, y + 3, w, h, 0x000000, 60)
+    gui.round_rect(c, x, y, w, h, 8, col)
+    tw = len(label) * 12
+    tx = x + (w - tw) // 2
+    ty = y + (h - 14) // 2
+    if tx < x + 6 { tx = x + 6 }
+    gui.text(c, tx, ty, label, th.btn_text, 2)
+    return clk
+}
+
+fn std_ui_checkbox(c: int, ev, x: int, y: int, label: str, checked: bool, th) -> bool {
+    mx = ev.get("mx", -1)
+    my = ev.get("my", -1)
+    hit_w = 28 + len(label) * 12
+    hov = mx >= x and mx < x + hit_w and my >= y and my < y + 24
+    out = checked
+    if hov and ev.get("clicked", false) { out = not checked }
+    gui.round_rect(c, x, y, 22, 22, 5, out ? th.accent : th.border)
+    if out {
+        gui.round_rect(c, x + 5, y + 5, 12, 12, 3, th.btn_text)
+    } else {
+        gui.round_rect(c, x + 3, y + 3, 16, 16, 3, th.panel)
+    }
+    gui.text(c, x + 30, y + 4, label, th.text, 2)
+    return out
+}
+
+fn std_ui_slider(c: int, ev, x: int, y: int, w: int, val: int, min_v: int, max_v: int, th) -> int {
+    cur = val
+    if cur < min_v { cur = min_v }
+    if cur > max_v { cur = max_v }
+    mx = ev.get("mx", -1)
+    my = ev.get("my", -1)
+    if ev.get("down", false) and mx >= x - 8 and mx <= x + w + 8 and my >= y - 10 and my <= y + 22 {
+        rel = mx - x
+        if rel < 0 { rel = 0 }
+        if rel > w { rel = w }
+        span = max_v - min_v
+        if span > 0 { cur = min_v + (rel * span) // w }
+    }
+    span = max_v - min_v
+    fill_w = span > 0 ? ((cur - min_v) * w) // span : 0
+    gui.round_rect(c, x, y + 6, w, 8, 4, th.track)
+    if fill_w > 0 { gui.round_rect(c, x, y + 6, fill_w, 8, 4, th.accent) }
+    gui.circle(c, x + fill_w, y + 10, 9, th.btn_text)
+    gui.circle(c, x + fill_w, y + 10, 6, th.accent)
+    return cur
+}
+
+fn std_ui_progress(c: int, x: int, y: int, w: int, h: int, pct: int, th) {
+    p = pct
+    if p < 0 { p = 0 }
+    if p > 100 { p = 100 }
+    gui.round_rect(c, x, y, w, h, h // 2, th.track)
+    fw = (p * w) // 100
+    if fw > 0 { gui.round_rect(c, x, y, fw, h, h // 2, th.success) }
+    return nil
+}
+
 fn std_pure_source() -> str {
     L = []
     L.push('fn std_ini_parse(src: str) {')
@@ -397,6 +491,41 @@ fn std_pure_source() -> str {
     L.push('  params = {}; i = 0; n = len(pp)')
     L.push('  while i < n { seg = pp[i]; if seg.starts_with(":") { params[seg.slice(1, seg.len)] = rp[i] } else if seg != rp[i] { return {"ok": false, "params": {}} }; i += 1 }')
     L.push('  return {"ok": true, "params": params}')
+    L.push('}')
+    L.push('fn std_ui_theme(name: str) {')
+    L.push('  if name == "light" { return {"bg": 0xF1F5F9, "panel": 0xFFFFFF, "border": 0xCBD5E1, "accent": 0x2563EB, "accent_hover": 0x3B82F6, "accent_active": 0x1D4ED8, "text": 0x0F172A, "muted": 0x64748B, "success": 0x16A34A, "track": 0xE2E8F0, "btn_text": 0xFFFFFF} }')
+    L.push('  return {"bg": 0x0F172A, "panel": 0x1E293B, "border": 0x334155, "accent": 0x3B82F6, "accent_hover": 0x60A5FA, "accent_active": 0x2563EB, "text": 0xF8FAFC, "muted": 0x94A3B8, "success": 0x22C55E, "track": 0x334155, "btn_text": 0xFFFFFF}')
+    L.push('}')
+    L.push('fn std_ui_panel(c: int, x: int, y: int, w: int, h: int, title: str, th) {')
+    L.push('  gui.rect_alpha(c, x + 4, y + 6, w, h, 0x000000, 75); gui.round_rect(c, x - 1, y - 1, w + 2, h + 2, 11, th.border); gui.round_rect(c, x, y, w, h, 10, th.panel)')
+    L.push('  if title != "" { gui.round_rect(c, x, y, w, 34, 10, th.border); gui.rect(c, x, y + 24, w, 10, th.border); gui.circle(c, x + 16, y + 17, 5, 0xEF4444); gui.circle(c, x + 32, y + 17, 5, 0xF59E0B); gui.circle(c, x + 48, y + 17, 5, 0x22C55E); gui.text(c, x + 66, y + 10, title, th.text, 2) }')
+    L.push('  return nil')
+    L.push('}')
+    L.push('fn std_ui_label(c: int, x: int, y: int, txt: str, sc: int, th) { gui.text(c, x, y, txt, th.text, sc); return nil }')
+    L.push('fn std_ui_button(c: int, ev, x: int, y: int, w: int, h: int, label: str, th) -> bool {')
+    L.push('  mx = ev.get("mx", -1); my = ev.get("my", -1); hov = mx >= x and mx < x + w and my >= y and my < y + h; clk = hov and ev.get("clicked", false)')
+    L.push('  col = th.accent; if hov and ev.get("down", false) { col = th.accent_active } else if hov { col = th.accent_hover }')
+    L.push('  gui.rect_alpha(c, x + 2, y + 3, w, h, 0x000000, 60); gui.round_rect(c, x, y, w, h, 8, col)')
+    L.push('  tx = x + (w - len(label) * 12) // 2; ty = y + (h - 14) // 2; if tx < x + 6 { tx = x + 6 }; gui.text(c, tx, ty, label, th.btn_text, 2); return clk')
+    L.push('}')
+    L.push('fn std_ui_checkbox(c: int, ev, x: int, y: int, label: str, checked: bool, th) -> bool {')
+    L.push('  mx = ev.get("mx", -1); my = ev.get("my", -1); hov = mx >= x and mx < x + 28 + len(label) * 12 and my >= y and my < y + 24')
+    L.push('  out = checked; if hov and ev.get("clicked", false) { out = not checked }')
+    L.push('  gui.round_rect(c, x, y, 22, 22, 5, out ? th.accent : th.border)')
+    L.push('  if out { gui.round_rect(c, x + 5, y + 5, 12, 12, 3, th.btn_text) } else { gui.round_rect(c, x + 3, y + 3, 16, 16, 3, th.panel) }')
+    L.push('  gui.text(c, x + 30, y + 4, label, th.text, 2); return out')
+    L.push('}')
+    L.push('fn std_ui_slider(c: int, ev, x: int, y: int, w: int, val: int, min_v: int, max_v: int, th) -> int {')
+    L.push('  cur = val; if cur < min_v { cur = min_v }; if cur > max_v { cur = max_v }')
+    L.push('  mx = ev.get("mx", -1); my = ev.get("my", -1)')
+    L.push('  if ev.get("down", false) and mx >= x - 8 and mx <= x + w + 8 and my >= y - 10 and my <= y + 22 { rel = mx - x; if rel < 0 { rel = 0 }; if rel > w { rel = w }; span = max_v - min_v; if span > 0 { cur = min_v + (rel * span) // w } }')
+    L.push('  span = max_v - min_v; fill_w = span > 0 ? ((cur - min_v) * w) // span : 0')
+    L.push('  gui.round_rect(c, x, y + 6, w, 8, 4, th.track); if fill_w > 0 { gui.round_rect(c, x, y + 6, fill_w, 8, 4, th.accent) }')
+    L.push('  gui.circle(c, x + fill_w, y + 10, 9, th.btn_text); gui.circle(c, x + fill_w, y + 10, 6, th.accent); return cur')
+    L.push('}')
+    L.push('fn std_ui_progress(c: int, x: int, y: int, w: int, h: int, pct: int, th) {')
+    L.push('  p = pct; if p < 0 { p = 0 }; if p > 100 { p = 100 }; gui.round_rect(c, x, y, w, h, h // 2, th.track)')
+    L.push('  fw = (p * w) // 100; if fw > 0 { gui.round_rect(c, x, y, fw, h, h // 2, th.success) }; return nil')
     L.push('}')
     return L.join("\n")
 }

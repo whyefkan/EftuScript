@@ -1,0 +1,83 @@
+# EftuScript v1.0.8 Native Zero-Dependency GUI Demo
+# Run live window:  eftu examples/gui_demo.eftu
+# Render snapshot:  eftu examples/gui_demo.eftu --screenshot /tmp/demo.ppm
+
+W = 640
+H = 420
+c = gui.canvas(W, H)
+
+dark_mode = true
+clicks = 7
+speed = 78
+turbo = true
+
+fn render_frame(c, ev, dark_mode, clicks, speed, turbo) {
+    th = ui.theme(dark_mode ? "dark" : "light")
+    gui.clear(c, th.bg)
+
+    # Main Window Card
+    ui.panel(c, 28, 24, 584, 372, "EFTUSCRIPT V1.0.8 STUDIO", th)
+
+    # Subtitle & Badges
+    ui.label(c, 52, 76, "ZERO-DEPENDENCY CROSS-PLATFORM GUI", 2, th)
+    gui.round_rect(c, 52, 104, 150, 26, 13, th.success)
+    gui.text(c, 68, 110, "0% THIRD-PARTY", 0xFFFFFF, 1)
+    gui.round_rect(c, 214, 104, 174, 26, 13, th.accent)
+    gui.text(c, 228, 110, "WIN + LINUX + MAC", 0xFFFFFF, 1)
+
+    # Interactive Controls
+    if ui.button(c, ev, 52, 150, 200, 44, "CLICK +1", th) {
+        clicks += 1
+    }
+    if ui.button(c, ev, 268, 150, 140, 44, "RESET", th) {
+        clicks = 0
+    }
+    ui.label(c, 428, 164, "COUNT: {clicks}", 2, th)
+
+    # Checkboxes
+    dark_mode = ui.checkbox(c, ev, 52, 216, "DARK THEME", dark_mode, th)
+    turbo = ui.checkbox(c, ev, 300, 216, "TURBO AOT", turbo, th)
+
+    # Slider
+    ui.label(c, 52, 260, "ENGINE POWER: {speed}%", 2, th)
+    speed = ui.slider(c, ev, 52, 288, 536, speed, 0, 100, th)
+
+    # Progress Bar
+    ui.label(c, 52, 324, "BUILD HEALTH: {speed}%", 2, th)
+    ui.progress(c, 52, 352, 536, 18, speed, th)
+
+    return {"dark": dark_mode, "clicks": clicks, "speed": speed, "turbo": turbo}
+}
+
+args = sys.args()
+if len(args) >= 2 and args[0] == "--screenshot" {
+    ev = {"mx": 150, "my": 170, "down": false, "clicked": false}
+    render_frame(c, ev, dark_mode, clicks, speed, turbo)
+    gui.save_ppm(c, args[1])
+    gui.free(c)
+    print("Saved GUI snapshot to:", args[1])
+    sys.exit(0)
+}
+
+w = gui.window("EftuScript v1.0.8 GUI Demo", W, H)
+if w < 0 {
+    print("No display available; saving fallback snapshot to /tmp/eftu_gui_demo.ppm")
+    render_frame(c, {"mx": 150, "my": 170, "down": false, "clicked": false}, dark_mode, clicks, speed, turbo)
+    gui.save_ppm(c, "/tmp/eftu_gui_demo.ppm")
+    gui.free(c)
+    sys.exit(0)
+}
+
+while gui.is_open(w) {
+    ev = gui.poll(w)
+    if not ev.open { break }
+    st = render_frame(c, ev, dark_mode, clicks, speed, turbo)
+    dark_mode = st.dark
+    clicks = st.clicks
+    speed = st.speed
+    turbo = st.turbo
+    gui.present(w, c)
+    time.sleep(16)
+}
+gui.free(c)
+gui.close(w)

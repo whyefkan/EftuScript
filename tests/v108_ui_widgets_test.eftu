@@ -1,0 +1,54 @@
+# EftuScript v1.0.8 Pure-EftuScript UI Widget Engine Test (VM + AOT)
+
+th_d = ui.theme("dark")
+th_l = ui.theme("light")
+assert(th_d.bg == 0x0F172A and th_l.bg == 0xF1F5F9, "ui.theme dark/light")
+
+c = gui.canvas(400, 300)
+gui.clear(c, th_d.bg)
+
+# 1. Panel & Label
+ui.panel(c, 20, 20, 360, 260, "EFTUSCRIPT UI", th_d)
+ui.label(c, 40, 70, "STATUS: OK 100%", 2, th_d)
+assert(gui.get_pixel(c, 200, 150) == th_d.panel, "panel interior color")
+
+# 2. Button hit-test: miss, hover, click
+ev_miss = {"mx": 0, "my": 0, "down": false, "clicked": false}
+assert(ui.button(c, ev_miss, 40, 100, 140, 40, "RUN", th_d) == false, "button miss")
+
+ev_hov = {"mx": 80, "my": 120, "down": false, "clicked": false}
+assert(ui.button(c, ev_hov, 40, 100, 140, 40, "RUN", th_d) == false, "button hover only")
+assert(gui.get_pixel(c, 45, 105) == th_d.accent_hover, "button hover highlight")
+
+ev_clk = {"mx": 80, "my": 120, "down": true, "clicked": true}
+assert(ui.button(c, ev_clk, 40, 100, 140, 40, "RUN", th_d) == true, "button clicked")
+assert(gui.get_pixel(c, 45, 105) == th_d.accent_active, "button pressed highlight")
+
+# 3. Checkbox toggle
+cb = false
+cb = ui.checkbox(c, ev_miss, 40, 160, "DARK MODE", cb, th_d)
+assert(cb == false, "checkbox unchanged on miss")
+ev_cb = {"mx": 50, "my": 170, "down": true, "clicked": true}
+cb = ui.checkbox(c, ev_cb, 40, 160, "DARK MODE", cb, th_d)
+assert(cb == true, "checkbox toggled true")
+cb = ui.checkbox(c, ev_cb, 40, 160, "DARK MODE", cb, th_d)
+assert(cb == false, "checkbox toggled false")
+
+# 4. Slider drag & clamping
+sv = ui.slider(c, ev_miss, 40, 200, 200, 50, 0, 100, th_d)
+assert(sv == 50, "slider idle")
+ev_sl = {"mx": 190, "my": 208, "down": true, "clicked": false}
+sv = ui.slider(c, ev_sl, 40, 200, 200, 50, 0, 100, th_d)
+assert(sv == 75, "slider dragged to 75%")
+
+# 5. Progress bar
+ui.progress(c, 40, 240, 200, 16, sv, th_d)
+assert(gui.get_pixel(c, 50, 248) == th_d.success, "progress filled")
+assert(gui.get_pixel(c, 230, 248) == th_d.track, "progress remaining")
+
+# 6. Clean memory check
+assert(gui.free(c) == true, "canvas free")
+ms = gui.mem_stats()
+assert(ms.canvases == 0 and ms.bytes == 0 and ms.windows == 0, "0 bytes leaked")
+
+print("ALL v1.0.8 UI widget tests PASSED!")

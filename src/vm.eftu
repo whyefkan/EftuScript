@@ -644,6 +644,20 @@ fn vm_call_gui(m: str, eargs: list, env, st) {
     throw "unknown gui method '." + m + "'"
 }
 
+fn vm_call_ui(m: str, eargs: list, env, st) {
+    if m == "theme" {
+        tn = len(eargs) >= 1 ? vm_eval_expr(eargs[0], env, st) : "dark"
+        return std_ui_theme(tn)
+    }
+    if m == "panel" { return std_ui_panel(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st)) }
+    if m == "label" { return std_ui_label(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st)) }
+    if m == "button" { return std_ui_button(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st), vm_eval_expr(eargs[7], env, st)) }
+    if m == "checkbox" { return std_ui_checkbox(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st)) }
+    if m == "slider" { return std_ui_slider(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st), vm_eval_expr(eargs[7], env, st), vm_eval_expr(eargs[8], env, st)) }
+    if m == "progress" { return std_ui_progress(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st)) }
+    throw "unknown ui method '." + m + "'"
+}
+
 fn vm_eval_call(e, env, st) {
     if e.callee.kind == "Member" {
         if e.callee.object.kind == "Ident" {
@@ -934,6 +948,7 @@ fn vm_eval_call(e, env, st) {
                 if m == "stats" { return gc.stats() }
             }
             if mod == "gui" { return vm_call_gui(m, e.args, env, st) }
+            if mod == "ui" { return vm_call_ui(m, e.args, env, st) }
         }
 
         obj = vm_eval_expr(e.callee.object, env, st)

@@ -736,6 +736,18 @@ fn emit_call(e, ctx) -> str {
             if mod == "router" {
                 if m == "match" { return "ef_fn_std_router_match(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
             }
+            if mod == "ui" {
+                if m == "theme" {
+                    tn = len(e.args) >= 1 ? emit_expr(e.args[0], ctx) : "ev_lit(\"dark\")"
+                    return "ef_fn_std_ui_theme(" + tn + ")"
+                }
+                if m == "panel" { return "ef_fn_std_ui_panel(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ", " + emit_expr(e.args[6], ctx) + ")" }
+                if m == "label" { return "ef_fn_std_ui_label(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ")" }
+                if m == "button" { return "ef_fn_std_ui_button(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ", " + emit_expr(e.args[6], ctx) + ", " + emit_expr(e.args[7], ctx) + ")" }
+                if m == "checkbox" { return "ef_fn_std_ui_checkbox(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ", " + emit_expr(e.args[6], ctx) + ")" }
+                if m == "slider" { return "ef_fn_std_ui_slider(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ", " + emit_expr(e.args[6], ctx) + ", " + emit_expr(e.args[7], ctx) + ", " + emit_expr(e.args[8], ctx) + ")" }
+                if m == "progress" { return "ef_fn_std_ui_progress(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ", " + emit_expr(e.args[6], ctx) + ")" }
+            }
             if mod == "gui" {
                 if m == "canvas" { return "ef_gui_canvas(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
                 if m == "free" { return "ef_gui_free(" + emit_expr(e.args[0], ctx) + ")" }
@@ -1355,7 +1367,7 @@ fn compile_file(entry_path: str) -> str {
     for f in fns { if f.name == "std_ini_parse" { has_std = true } }
     if not has_std {
         esrc = bundle_flatten(entry_path, {})
-        if esrc.contains("ini.") or esrc.contains("query.") or esrc.contains("toml.") or esrc.contains("tmpl.") or esrc.contains("valid.") or esrc.contains("args.") or esrc.contains("stats.") or esrc.contains("diff.") or esrc.contains("table.") or esrc.contains("router.") {
+        if esrc.contains("ini.") or esrc.contains("query.") or esrc.contains("toml.") or esrc.contains("tmpl.") or esrc.contains("valid.") or esrc.contains("args.") or esrc.contains("stats.") or esrc.contains("diff.") or esrc.contains("table.") or esrc.contains("router.") or esrc.contains("ui.") {
             sprog = parse(tokenize(std_pure_source()))
             for sf in sprog.stmts {
                 if sf.kind == "FnDef" { fns.push(sf) }
