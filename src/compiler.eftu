@@ -778,6 +778,13 @@ fn emit_call(e, ctx) -> str {
         if m == "first" { return "ef_list_first(" + o + ")" }
         if m == "last" { return "ef_list_last(" + o + ")" }
         if m == "reverse" { return "ef_list_reverse(" + o + ")" }
+        if m == "flatten" { return "ef_list_flatten(" + o + ")" }
+        if m == "count" { return "ef_str_count(" + o + ", " + emit_expr(e.args[0], ctx) + ")" }
+        if m == "get" {
+            defv = len(e.args) >= 2 ? emit_expr(e.args[1], ctx) : "ev_nil()"
+            return "ef_map_get_or(" + o + ", " + emit_expr(e.args[0], ctx) + ", " + defv + ")"
+        }
+        if m == "merge" { return "ef_map_merge(" + o + ", " + emit_expr(e.args[0], ctx) + ")" }
         if m == "slice" {
             return "((" + o + ").kind == EK_LIST ? ef_list_slice(" + o + ", " + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ") : ef_str_slice(" + o + ", " + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + "))"
         }

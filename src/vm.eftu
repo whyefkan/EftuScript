@@ -961,6 +961,40 @@ fn vm_eval_call(e, env, st) {
         if m == "first" { return obj.first() }
         if m == "last" { return obj.last() }
         if m == "reverse" { return obj.reverse() }
+        if m == "flatten" {
+            out = []
+            for el in obj {
+                is_l = false
+                try { el.join(""); is_l = true } catch _ { is_l = false }
+                if is_l { for x in el { out.push(x) } } else { out.push(el) }
+            }
+            return out
+        }
+        if m == "count" {
+            sub = vm_eval_expr(e.args[0], env, st)
+            is_l = false
+            try { obj.join(""); is_l = true } catch _ { is_l = false }
+            if is_l {
+                c = 0
+                for el in obj { if el == sub { c += 1 } }
+                return c
+            }
+            if sub == "" { return len(obj) + 1 }
+            return len(obj.split(sub)) - 1
+        }
+        if m == "get" {
+            k = vm_eval_expr(e.args[0], env, st)
+            defv = len(e.args) >= 2 ? vm_eval_expr(e.args[1], env, st) : nil
+            if obj.has(k) { return obj[k] }
+            return defv
+        }
+        if m == "merge" {
+            other = vm_eval_expr(e.args[0], env, st)
+            out = {}
+            for k in obj.keys() { out[k] = obj[k] }
+            for k in other.keys() { out[k] = other[k] }
+            return out
+        }
         if m == "slice" { return obj.slice(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
         if m == "contains" { return obj.contains(vm_eval_expr(e.args[0], env, st)) }
         if m == "index_of" { return obj.index_of(vm_eval_expr(e.args[0], env, st)) }

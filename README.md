@@ -1,4 +1,4 @@
-# EftuScript 1.0.4
+# EftuScript 1.0.5
 
 > Hafif, hızlı, güvenli, **%100 kendi diliyle yazılmış (self-hosted)**, **Gerçek Thread-Safe Mark-and-Sweep GC**, **Threaded Turbo Bytecode VM**, **Saf x86_64 ELF64 (%0 C / %0 GCC / %0 libc)**, **Lua-tarzı C/C++ Gömme API'si** ve **42 yerleşik standart kütüphaneli** kararlı sürüm.
 
