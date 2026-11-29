@@ -223,10 +223,26 @@ fn run_repl(ver: str) {
 fn detect_cc() -> str {
     e = env.get("EFTU_CC", "")
     if e != "" { return e }
+    if sys.os() == "windows" {
+        if sys.exec("where gcc >NUL 2>&1").ok { return "gcc" }
+        if sys.exec("where clang >NUL 2>&1").ok { return "clang" }
+        if sys.exec("where cc >NUL 2>&1").ok { return "cc" }
+        return ""
+    }
     if sys.exec("command -v cc >/dev/null 2>&1").ok { return "cc" }
     if sys.exec("command -v gcc >/dev/null 2>&1").ok { return "gcc" }
     if sys.exec("command -v clang >/dev/null 2>&1").ok { return "clang" }
     return ""
+}
+
+fn cc_link_flags() -> str {
+    if sys.os() == "windows" { return "-lm -lws2_32" }
+    return "-lm -lpthread -ldl"
+}
+
+fn cc_shared_flags() -> str {
+    if sys.os() == "windows" { return "-shared" }
+    return "-shared -fPIC"
 }
 
 # Zero-GCC Self-Contained Bundle Mode: if this binary carries an embedded EftuScript app, run it immediately!
@@ -417,7 +433,7 @@ if mode == "package" {
         }
         cc = detect_cc()
         if cc == "" { fs.remove(tmp_c); print(cli.color("error[E012]", "red") + ": --aot requires a C compiler (cc/gcc/clang)"); sys.exit(1) }
-        res = sys.exec(cc + " -O3 -w \"" + tmp_c + "\" -lm -lpthread -ldl -o \"" + bin_out + "\"")
+        res = sys.exec(cc + " -O3 -w \"" + tmp_c + "\" " + cc_link_flags() + " -o \"" + bin_out + "\"")
         fs.remove(tmp_c)
         if not res.ok { print(cli.color("error[E012]", "red") + ": package AOT compile failed!"); sys.exit(1) }
     } else {
@@ -537,7 +553,7 @@ if mode == "build" {
         fs.write(hdr_path, lib.h + "\n")
 
         cc = detect_cc()
-        res = sys.exec(cc + " -O3 -w -shared -fPIC \"" + tmp_c + "\" -lm -lpthread -ldl -o \"" + out_path + "\"")
+        res = sys.exec(cc + " -O3 -w " + cc_shared_flags() + " \"" + tmp_c + "\" " + cc_link_flags() + " -o \"" + out_path + "\"")
         fs.remove(tmp_c)
         if not res.ok {
             print(cli.color("error[E011]", "red") + ": library compile failed!")
@@ -579,7 +595,7 @@ if mode == "build" {
         }
         cc = detect_cc()
         if cc == "" { fs.remove(tmp_c); print(cli.color("error[E012]", "red") + ": --aot requires a C compiler (cc/gcc/clang)"); sys.exit(1) }
-        res = sys.exec(cc + " -O3 -w \"" + tmp_c + "\" -lm -lpthread -ldl -o \"" + out_path + "\"")
+        res = sys.exec(cc + " -O3 -w \"" + tmp_c + "\" " + cc_link_flags() + " -o \"" + out_path + "\"")
         fs.remove(tmp_c)
         if not res.ok {
             print(cli.color("error[E012]", "red") + ": AOT compile failed!")
@@ -607,7 +623,7 @@ if mode == "build" {
             report_error("E010", err, src_path, src)
             sys.exit(1)
         }
-        res = sys.exec(cc + " -O3 -w \"" + tmp_c + "\" -lm -lpthread -ldl -o \"" + out_path + "\"")
+        res = sys.exec(cc + " -O3 -w \"" + tmp_c + "\" " + cc_link_flags() + " -o \"" + out_path + "\"")
         fs.remove(tmp_c)
         if res.ok {
             print(cli.color("✓ Built AOT native binary: ", "green") + out_path)
