@@ -71,7 +71,7 @@ cp "$ROOT/docs/SYNTAX.md" "$OUT/SYNTAX.md"
 
 cat > "$OUT/Install-EftuScript.bat" << 'EOF'
 @echo off
-title EftuScript 1.1.0 Installer
+title EftuScript 1.1.1 Installer
 echo ============================================
 echo   EftuScript + EftuIDE Windows Installer
 echo ============================================

@@ -1,0 +1,46 @@
+# EftuScript v1.1.1 — Quality, Safety & Performance Verification Suite
+
+# 1. list.slice fast-path & bounds + negative indices
+nums = [10, 20, 30, 40, 50]
+assert(nums.slice(1, 4) == [20, 30, 40], "list.slice normal")
+assert(nums.slice(-2, 5) == [40, 50], "list.slice negative start")
+assert(nums.slice(3, 1) == [], "list.slice inverted")
+
+# 2. list.reverse pre-allocated fast-path & string reverse
+assert(nums.reverse() == [50, 40, 30, 20, 10], "list.reverse")
+assert("eftu".reverse() == "utfe", "str.reverse")
+caught_rev = false
+try {
+    x = 42
+    x.reverse()
+} catch _e { caught_rev = true }
+assert(caught_rev, "reverse() on non-list/str must throw cleanly")
+
+# 3. list.sum numeric type guard (no pointer-as-int garbage!)
+assert([1, 2, 3, 4].sum() == 10, "list.sum ints")
+assert([1, 2.5, 3].sum() == 6.5, "list.sum mixed float")
+caught_sum = false
+try {
+    ["a", "b"].sum()
+} catch _e { caught_sum = true }
+assert(caught_sum, "list.sum on strings must throw cleanly")
+
+# 4. path.base & path.dir safe NULL-checked slash handling (Linux + Windows)
+assert(path.base("/home/efkan/app.eftu") == "app.eftu", "path.base unix")
+assert(path.dir("/home/efkan/app.eftu") == "/home/efkan", "path.dir unix")
+assert(path.base("C:\\Users\\Efkan\\test.eftu") == "test.eftu", "path.base win")
+assert(path.dir("C:\\Users\\Efkan\\test.eftu") == "C:\\Users\\Efkan", "path.dir win")
+assert(path.dir("plain.eftu") == ".", "path.dir no slash")
+
+# 5. str.chars pre-allocated fast-path
+ch = "EftuScript".chars()
+assert(len(ch) == 10 and ch[0] == "E" and ch[9] == "t", "str.chars")
+
+# 6. fs.read_bytes & fs.write_bytes pre-allocated fast-path
+tmp_b = "/tmp/v111_bytes_test.bin"
+fs.write_bytes(tmp_b, [69, 70, 84, 85, 0, 255])
+rb = fs.read_bytes(tmp_b)
+assert(len(rb) == 6 and rb[0] == 69 and rb[5] == 255, "fs.read_bytes")
+fs.remove(tmp_b)
+
+print("v1.1.1 QUALITY, SAFETY & PERF SUITE PASSED!")

@@ -7,8 +7,8 @@ import "bytecode.eftu"
 import "elf64.eftu"
 import "diag.eftu"
 
-const VERSION = "EftuScript 1.1.0"
-const CURRENT_TAG = "v1.1.0"
+const VERSION = "EftuScript 1.1.1"
+const CURRENT_TAG = "v1.1.1"
 const OFFICIAL_REPO = "whyefkan/EftuScript"
 
 fn infer_expr_type(e, env_types) -> str {

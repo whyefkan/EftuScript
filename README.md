@@ -2,12 +2,12 @@
 
 <img src="website/assets/eftu-mascot.png" alt="Eftu — Official EftuScript Mascot" width="200" />
 
-# EftuScript `v1.1.0`
+# EftuScript `v1.1.1`
 
 **The next-generation scripting language.**
 *Fast, clean, 100% self-hosted — with 44 built-in modules, a 17 MB RAM desktop IDE (`EftuIDE`), pure ~407-byte x86_64 ELF64 output, and one-command GUI app installers.*
 
-[![Release](https://img.shields.io/badge/release-v1.1.0-4f46e5?style=flat-square)](https://github.com/whyefkan/EftuScript/releases/latest)
+[![Release](https://img.shields.io/badge/release-v1.1.1-4f46e5?style=flat-square)](https://github.com/whyefkan/EftuScript/releases/latest)
 [![License](https://img.shields.io/badge/code-Apache--2.0-059669?style=flat-square)](LICENSE)
 [![Brand](https://img.shields.io/badge/brand-Efkan%20Tun%C3%A7-0f172a?style=flat-square)](TRADEMARK.md)
 [![Modules](https://img.shields.io/badge/stdlib-44%20modules-4f46e5?style=flat-square)](#44-built-in-standard-modules)
@@ -19,7 +19,7 @@
 
 [![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows%20(x64)-EftuScript--Setup.exe-4f46e5?style=for-the-badge&logo=windows)](https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-Setup.exe)
 &nbsp;
-[![Download for Linux](https://img.shields.io/badge/Download%20for%20Linux%20(x64)-577%20KB%20.tar.gz-0f172a?style=for-the-badge&logo=linux)](https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-1.1.0-linux-x86_64.tar.gz)
+[![Download for Linux](https://img.shields.io/badge/Download%20for%20Linux%20(x64)-577%20KB%20.tar.gz-0f172a?style=for-the-badge&logo=linux)](https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-1.1.1-linux-x86_64.tar.gz)
 
 </div>
 
@@ -77,8 +77,8 @@ eftu build --lib logic.eftu ./liblogic.so    # Shared library + C header
 
 | EftuScript Engine | `fib(30)` Time | Speedup vs v0.8 |
 |---|---:|---:|
-| **EftuScript 1.1.0 — AOT Native** | **6.1 ms** | **68× faster** |
-| **EftuScript 1.1.0 — Turbo Bytecode VM** | **89.4 ms** | **4.7× faster** |
+| **EftuScript 1.1.1 — AOT Native** | **6.1 ms** | **68× faster** |
+| **EftuScript 1.1.1 — Turbo Bytecode VM** | **89.4 ms** | **4.7× faster** |
 | EftuScript v1.0 — Bytecode VM v1 | 165.0 ms | 2.5× faster |
 | EftuScript v0.8 — Early AST-VM | 420.0 ms | 1× baseline |
 

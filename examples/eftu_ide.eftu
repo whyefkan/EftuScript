@@ -1,4 +1,4 @@
-# EftuIDE — Pro Minimal Code Editor for EftuScript v1.1.0
+# EftuIDE — Pro Minimal Code Editor for EftuScript v1.1.1
 # Frameless custom window + Separate centered Settings window + 7 Languages
 # Crisp vector icon pack + Scrollable tabs (< / >) + Scrollable Output + Copy Output (OS Clipboard)
 # Smart Workspace (loads folder .eftu files or opens clean & empty) + Crash-proof runner
@@ -509,7 +509,7 @@ fn render_settings_window(sc, swin, sev, SW, SH, cfg, dd_st, th, tr) {
 
     # Row 6: Official GitHub Updates (whyefkan/EftuScript only)
     ry = ry + 44
-    gui.draw_text(sc, 22, ry + 6, "EftuScript v1.1.0", th.text, 13, F_UI)
+    gui.draw_text(sc, 22, ry + 6, "EftuScript v1.1.1", th.text, 13, F_UI)
     b_upd = draw_sq_btn(sc, 230, ry, 248, 28, "Check Official Updates", th.bg_btn, th.bg_btn_hov, th.text_hi, th.border, mx, my, 12, F_BOLD)
     if dd_st.has("upd_msg") and len(dd_st["upd_msg"]) > 0 {
         gui.draw_text(sc, 22, ry + 36, dd_st["upd_msg"], th.accent, 11, F_UI)
@@ -560,8 +560,8 @@ fn render_settings_window(sc, swin, sev, SW, SH, cfg, dd_st, th, tr) {
                     ud = json.decode(ures.out)
                     if ud != nil and ud.has("tag_name") { utag = str(ud["tag_name"]) }
                 } catch _ue { utag = "" }
-                if utag == "v1.1.0" {
-                    dd_st["upd_msg"] = "Up to date! (Official: v1.1.0)"
+                if utag == "v1.1.1" {
+                    dd_st["upd_msg"] = "Up to date! (Official: v1.1.1)"
                 } else if utag != "" {
                     dd_st["upd_msg"] = "New release " + utag + " available! Run: eftu update"
                 } else {
@@ -582,10 +582,107 @@ fn render_settings_window(sc, swin, sev, SW, SH, cfg, dd_st, th, tr) {
     return true
 }
 
+# === Separate Centered Auto-Update Window (460 x 236) with Live Progress Bar ===
+fn render_update_window(uc, uwin, uev, UW, UH, upd, is_win, tmp_dir, th, tr) {
+    mx = uev.mx; my = uev.my; clk = uev.clicked
+    gui.clear(uc, th.bg_dialog)
+
+    # Frameless custom titlebar (38px)
+    gui.rect(uc, 0, 0, UW, 38, th.bg_title)
+    gui.rect(uc, 0, 37, UW, 1, th.border)
+    gui.rect(uc, 12, 9, 20, 20, th.accent)
+    gui.draw_text(uc, 17, 11, "E", 0xFFFFFF, 13, F_BOLD)
+    gui.draw_text(uc, 40, 11, "EftuScript Update", th.text_hi, 14, F_BOLD)
+
+    cx_cls = UW - 46
+    h_cls = in_rect(mx, my, cx_cls, 0, 46, 37)
+    if h_cls { gui.rect(uc, cx_cls, 0, 46, 37, th.bg_close_h) }
+    cfg_x = h_cls ? 0xFFFFFF : th.text
+    gui.line(uc, cx_cls + 18, 14, cx_cls + 27, 23, cfg_x)
+    gui.line(uc, cx_cls + 27, 14, cx_cls + 18, 23, cfg_x)
+
+    if clk {
+        if h_cls and upd.state != "downloading" { return false }
+        if uwin >= 0 and in_rect(mx, my, 0, 0, cx_cls, 38) { gui.win_drag(uwin, 0) }
+    }
+
+    # Content
+    gui.draw_text(uc, 24, 56, "New Official Release: " + upd.latest, th.text_hi, 16, F_BOLD)
+    gui.draw_text(uc, 24, 82, "Installed: v1.1.1   ->   github.com/whyefkan/EftuScript", th.text_dim, 12, F_UI)
+
+    # Progress Bar Track + Animated Fill
+    pb_x = 24; pb_y = 116; pb_w = UW - 48; pb_h = 16
+    gui.rect(uc, pb_x, pb_y, pb_w, pb_h, th.bg_input)
+    draw_box_outline(uc, pb_x, pb_y, pb_w, pb_h, th.border)
+    pct = upd.pct
+    if pct > 100 { pct = 100 }
+    if pct > 0 {
+        fw = (pb_w - 2) * pct // 100
+        if fw > 0 { gui.rect(uc, pb_x + 1, pb_y + 1, fw, pb_h - 2, upd.state == "done" ? 0x16A34A : th.accent) }
+    }
+    gui.draw_text(uc, pb_x, pb_y + 24, upd.status, upd.state == "error" ? th.err : th.text, 12, F_UI)
+    gui.draw_text(uc, pb_x + pb_w - 38, pb_y + 24, str(pct) + "%", th.text_dim, 12, F_BOLD)
+
+    # Bottom Buttons
+    if upd.state == "idle" or upd.state == "error" {
+        b_lat = draw_sq_btn(uc, UW - 236, UH - 44, 96, 30, "Later", th.bg_btn, th.bg_btn_hov, th.text, th.border, mx, my, 12, F_UI)
+        b_now = draw_sq_btn(uc, UW - 130, UH - 44, 108, 30, "Update Now", th.bg_run, th.bg_run_hov, th.text_run, -1, mx, my, 12, F_BOLD)
+        if clk {
+            if b_lat { return false }
+            if b_now {
+                upd["state"] = "downloading"
+                upd["pct"] = 8
+                upd["status"] = "Downloading official " + upd.latest + " package..."
+                done_p = path.join(tmp_dir, "eftu_upd_inst.done")
+                rc_p = path.join(tmp_dir, "eftu_upd_inst.rc")
+                try { fs.remove(done_p) } catch _e {}
+                try { fs.remove(rc_p) } catch _e {}
+                if is_win {
+                    dl_u = "https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-Setup.exe"
+                    out_e = tmp_dir + "\\EftuScript-Setup.exe"
+                    bat = tmp_dir + "\\eftu_do_upd.bat"
+                    fs.write(bat, "@echo off\r\ncurl -fsSL -L -o \"" + out_e + "\" \"" + dl_u + "\"\r\nif errorlevel 1 (echo 1 > \"" + rc_p + "\") else (start \"\" \"" + out_e + "\" & echo 0 > \"" + rc_p + "\")\r\necho ok > \"" + done_p + "\"\r\n")
+                    sys.exec("start /b \"\" cmd /c \"" + bat + "\"")
+                } else {
+                    vn = upd.latest
+                    if vn.starts_with("v") { vn = vn.slice(1, len(vn)) }
+                    dl_u = "https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-" + vn + "-linux-x86_64.tar.gz"
+                    sh = "/tmp/eftu_do_upd.sh"
+                    fs.write(sh, "#!/bin/sh\ncurl -fsSL -L -o /tmp/eftu_upd.tar.gz \"" + dl_u + "\" && rm -rf /tmp/eftu_u && mkdir -p /tmp/eftu_u && tar -xzf /tmp/eftu_upd.tar.gz -C /tmp/eftu_u && cd /tmp/eftu_u/eftuscript-* && ./install.sh\necho $? > \"" + rc_p + "\"\necho ok > \"" + done_p + "\"\n")
+                    sys.exec("sh \"" + sh + "\" >/dev/null 2>&1 &")
+                }
+            }
+        }
+    } else if upd.state == "downloading" {
+        if upd.pct < 90 { upd["pct"] = upd.pct + 1 }
+        done_p = path.join(tmp_dir, "eftu_upd_inst.done")
+        rc_p = path.join(tmp_dir, "eftu_upd_inst.rc")
+        if fs.exists(done_p) {
+            rc_s = "1"
+            try { rc_s = fs.read(rc_p).trim() } catch _e {}
+            if rc_s == "0" {
+                upd["state"] = "done"; upd["pct"] = 100
+                upd["status"] = "Updated to " + upd.latest + "! Restart EftuIDE."
+            } else {
+                upd["state"] = "error"; upd["pct"] = 0
+                upd["status"] = "Download failed. Try 'eftu update' in terminal."
+            }
+        }
+    } else {
+        b_ok = draw_sq_btn(uc, UW - 122, UH - 44, 100, 30, tr.close, th.bg_run, th.bg_run_hov, th.text_run, -1, mx, my, 12, F_BOLD)
+        if clk and b_ok { return false }
+    }
+
+    draw_box_outline(uc, 0, 0, UW, UH, th.accent)
+    if uev.ch == "ESC" and upd.state != "downloading" { return false }
+    return true
+}
+
 fn main() {
     args = sys.args()
     shot_path = ""
     settings_shot = ""
+    update_shot = ""
     force_light = false
     force_empty = false
     cli_target = ""
@@ -595,12 +692,10 @@ fn main() {
         a = args[ai]
         if a == "--screenshot" and ai + 1 < len(args) { shot_path = args[ai + 1]; ai = ai + 2; continue }
         if a == "--settings-shot" and ai + 1 < len(args) { settings_shot = args[ai + 1]; ai = ai + 2; continue }
+        if a == "--update-shot" and ai + 1 < len(args) { update_shot = args[ai + 1]; ai = ai + 2; continue }
         if a == "--light" { force_light = true; ai = ai + 1; continue }
         if a == "--empty" { force_empty = true; ai = ai + 1; continue }
-        # Skip executable name (args[0]) and eftu_ide.eftu itself when launched via VM
-        if ai == 0 and (a.ends_with("EftuIDE") or a.ends_with("EftuIDE.exe") or a.ends_with("eftu_ide.eftu") or a.ends_with("eftu") or a.ends_with("eftu.exe")) {
-            ai = ai + 1; continue
-        }
+        # Skip eftu_ide.eftu itself if launched via interpreter
         if a.ends_with("eftu_ide.eftu") { ai = ai + 1; continue }
         if not a.starts_with("-") and cli_target == "" { cli_target = a }
         ai = ai + 1
@@ -622,6 +717,19 @@ fn main() {
         return 0
     }
 
+    if update_shot != "" {
+        UW = 460; UH = 236
+        uc = gui.canvas(UW, UH)
+        th0 = make_theme(cfg.dark)
+        tr0 = make_i18n(cfg.lang)
+        u0 = {"latest": "v1.2.0", "state": "downloading", "pct": 64, "status": "Downloading official v1.2.0 package..."}
+        render_update_window(uc, -1, {"mx": -1, "my": -1, "clicked": false, "ch": ""}, UW, UH, u0, false, "/tmp", th0, tr0)
+        gui.save_ppm(uc, update_shot)
+        print("Saved EftuIDE update dialog preview to: " + update_shot)
+        gui.free(uc)
+        return 0
+    }
+
     W = 1080; H = 680
     c = gui.canvas(W, H)
 
@@ -633,9 +741,12 @@ fn main() {
 
     if not force_empty {
         if cli_target != "" {
-            # Strip surrounding quotes if OS shell passed them & normalize backslashes
+            # Strip surrounding quotes / file:// URI if OS shell passed them
             if cli_target.starts_with("\"") and cli_target.ends_with("\"") and len(cli_target) >= 2 {
                 cli_target = cli_target.slice(1, len(cli_target) - 1)
+            }
+            if cli_target.starts_with("file://") {
+                cli_target = cli_target.slice(7, len(cli_target)).replace("%20", " ")
             }
             norm_target = cli_target.replace("\\", "/")
             low_target = norm_target.lower()
@@ -677,8 +788,13 @@ fn main() {
 
     find_open = false; find_query = ""; find_info = ""
 
-    # Separate Native Settings Window State
+    # Separate Native Settings & Auto-Update Window State
     set_win = -1; set_c = -1; SW = 500; SH = 392; dd_st = {"open": false, "upd_msg": ""}
+    upd_win = -1; upd_c = -1; UW = 460; UH = 236
+    upd_st = {"latest": "", "state": "idle", "pct": 0, "status": "Ready to download and install."}
+    upd_checked = false
+    upd_chk_json = ""
+    upd_chk_done = ""
 
     # Non-Blocking Background Runner State (Windows %TEMP% + Linux /tmp!)
     is_win = sys.os() == "windows"
@@ -716,6 +832,18 @@ fn main() {
     if shot_path == "" {
         win = gui.window("EftuIDE", W, H)
         if win < 0 { print("EftuIDE: cannot open window (no display)."); return 0 }
+        # Launch non-blocking background update check from official GitHub releases!
+        upd_chk_json = path.join(tmp_dir, "eftu_upd_chk.json")
+        upd_chk_done = path.join(tmp_dir, "eftu_upd_chk.done")
+        try { fs.remove(upd_chk_json) } catch _e {}
+        try { fs.remove(upd_chk_done) } catch _e {}
+        if is_win {
+            cbat = tmp_dir + "\\eftu_chk_upd.bat"
+            fs.write(cbat, "@echo off\r\ncurl -fsSL -m 5 -H \"User-Agent: EftuIDE\" \"https://api.github.com/repos/whyefkan/EftuScript/releases/latest\" -o \"" + upd_chk_json + "\" >NUL 2>&1\r\necho ok > \"" + upd_chk_done + "\"\r\n")
+            sys.exec("start /b \"\" cmd /c \"" + cbat + "\"")
+        } else {
+            sys.exec("sh -c 'curl -fsSL -m 5 -H \"User-Agent: EftuIDE\" \"https://api.github.com/repos/whyefkan/EftuScript/releases/latest\" -o \"" + upd_chk_json + "\" 2>/dev/null; echo ok > \"" + upd_chk_done + "\"' >/dev/null 2>&1 &")
+        }
     }
 
     frame = 0
@@ -748,6 +876,43 @@ fn main() {
                     gui.close(set_win); gui.free(set_c); set_win = -1; set_c = -1; dd_st["open"] = false
                 } else {
                     gui.present(set_win, set_c)
+                }
+            }
+        }
+
+        # === Non-Blocking Startup Auto-Update Check ===
+        if not upd_checked and upd_chk_done != "" and fs.exists(upd_chk_done) {
+            upd_checked = true
+            if fs.exists(upd_chk_json) {
+                try {
+                    uj = json.decode(fs.read(upd_chk_json))
+                    if uj != nil and uj.has("tag_name") {
+                        ut = str(uj["tag_name"])
+                        if ut != "" and ut != "v1.1.1" and upd_win < 0 {
+                            upd_st["latest"] = ut
+                            upd_st["state"] = "idle"
+                            upd_st["pct"] = 0
+                            upd_st["status"] = "Ready to download and install."
+                            upd_c = gui.canvas(UW, UH)
+                            upd_win = gui.window("EftuScript Update", UW, UH)
+                            if upd_win < 0 { gui.free(upd_c); upd_c = -1 }
+                        }
+                    }
+                } catch _uj {}
+            }
+        }
+
+        # === Poll & Render Separate Centered Auto-Update Window ===
+        if upd_win >= 0 {
+            uev = gui.poll(upd_win)
+            if not uev.open {
+                gui.close(upd_win); gui.free(upd_c); upd_win = -1; upd_c = -1
+            } else {
+                ukeep = render_update_window(upd_c, upd_win, uev, UW, UH, upd_st, is_win, tmp_dir, th, tr)
+                if not ukeep {
+                    gui.close(upd_win); gui.free(upd_c); upd_win = -1; upd_c = -1
+                } else {
+                    gui.present(upd_win, upd_c)
                 }
             }
         }
@@ -1001,6 +1166,17 @@ fn main() {
                     f.lines = nl; lines = nl; cur_row = cur_row + 1; cur_col = len(ind); f.dirty = true
                 }
             }
+            else if ch == "CTRL_D" {
+                undo_stack.push({"lines": clone_lines(lines), "row": cur_row, "col": cur_col})
+                if len(undo_stack) > 40 { undo_stack = undo_stack.slice(1, len(undo_stack)) }
+                nl = []; ri = 0
+                while ri < len(lines) {
+                    nl.push(lines[ri])
+                    if ri == cur_row { nl.push(lines[ri]) }
+                    ri = ri + 1
+                }
+                f.lines = nl; lines = nl; cur_row = cur_row + 1; sel_all = false; f.dirty = true
+            }
             else if ch == "TAB" {
                 undo_stack.push({"lines": clone_lines(lines), "row": cur_row, "col": cur_col})
                 sp = " " * cfg.tab_sz; ln = lines[cur_row]
@@ -1071,7 +1247,7 @@ fn main() {
 
         win_ctrl_w = 46 * 3
         drag_end_x = W - win_ctrl_w
-        doc_title = has_file ? ((f.dirty ? "* " : "") + f.name + "  —  EftuIDE") : "EftuIDE  —  EftuScript 1.1.0"
+        doc_title = has_file ? ((f.dirty ? "* " : "") + f.name + "  —  EftuIDE") : "EftuIDE  —  EftuScript 1.1.1"
         dtw = gui.text_w(doc_title, 12, F_UI)
         dtx = drag_start_x + (drag_end_x - drag_start_x - dtw) / 2
         if dtx > drag_start_x + 8 and dtx + dtw < drag_end_x - 8 {
@@ -1330,7 +1506,7 @@ fn main() {
         # === 6. STATUS BAR (24px) ===
         gui.rect(c, 0, stat_y, W, stat_h, th.bg_status)
         th_name = cfg.dark ? tr.dark : tr.light
-        st_left = "EftuScript 1.1.0   |   " + (has_file ? f.path : work_dir) + "   |   " + tr.theme_lbl + ": " + th_name
+        st_left = "EftuScript 1.1.1   |   " + (has_file ? f.path : work_dir) + "   |   " + tr.theme_lbl + ": " + th_name
         gui.draw_text(c, 12, stat_y + 5, st_left, th.text_stat, 11, F_UI)
         r_stat = (has_file ? (tr.ln + str(cur_row + 1) + tr.col + str(cur_col + 1) + "   |   ") : "") + "UTF-8   |   " + tr.f5_run
         rsw = gui.text_w(r_stat, 11, F_UI)
@@ -1472,6 +1648,7 @@ fn main() {
     }
 
     if set_win >= 0 { gui.close(set_win); gui.free(set_c) }
+    if upd_win >= 0 { gui.close(upd_win); gui.free(upd_c) }
     if win >= 0 { gui.close(win) }
     gui.free(c)
     return 0
