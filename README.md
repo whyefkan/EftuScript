@@ -8,6 +8,7 @@
 *Fast, clean, 100% self-hosted — with 44 built-in modules, a 17 MB RAM desktop IDE (`EftuIDE`), pure ~407-byte x86_64 ELF64 output, and one-command GUI app installers.*
 
 [![Release](https://img.shields.io/badge/release-v1.1.1-4f46e5?style=flat-square)](https://github.com/whyefkan/EftuScript/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/whyefkan/EftuScript/total?label=downloads&color=4f46e5&style=flat-square)](https://github.com/whyefkan/EftuScript/releases)
 [![License](https://img.shields.io/badge/code-Apache--2.0-059669?style=flat-square)](LICENSE)
 [![Brand](https://img.shields.io/badge/brand-Efkan%20Tun%C3%A7-0f172a?style=flat-square)](TRADEMARK.md)
 [![Modules](https://img.shields.io/badge/stdlib-44%20modules-4f46e5?style=flat-square)](#44-built-in-standard-modules)

@@ -244,5 +244,20 @@
 
     // Start ambient canvas hero
     initHeroCanvas();
+
+    // Live GitHub Releases total download counter (official repo only)
+    const dlEl = document.getElementById("dlTotalCount");
+    if (dlEl) {
+      fetch("https://api.github.com/repos/whyefkan/EftuScript/releases")
+        .then(r => r.ok ? r.json() : [])
+        .then(rels => {
+          let total = 0;
+          if (Array.isArray(rels)) {
+            rels.forEach(rel => (rel.assets || []).forEach(a => { total += (a.download_count || 0); }));
+          }
+          dlEl.textContent = total.toLocaleString();
+        })
+        .catch(() => { dlEl.textContent = "—"; });
+    }
   });
 })();
