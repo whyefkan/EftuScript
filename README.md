@@ -1,73 +1,109 @@
-# EftuScript 1.1.0
+<div align="center">
 
-> Hafif, hızlı, güvenli, **%100 kendi diliyle yazılmış (self-hosted)**, **Gerçek Thread-Safe Mark-and-Sweep GC**, **Threaded Turbo Bytecode VM**, **Saf x86_64 ELF64 (%0 C / %0 GCC / %0 libc)**, **Lua-tarzı C/C++ Gömme API'si**, **%0 3. Parti Çapraz Platform GUI/UI Motoru (Linux X11 + Windows Win32)** ve **44 yerleşik standart kütüphaneli** kararlı sürüm.
+<img src="website/assets/eftu-mascot.png" alt="Eftu — Official EftuScript Mascot" width="200" />
 
-## Çalıştırma Modları ve Sistem Gereksinimleri (Şeffaf Özet)
-- **VM (`eftu dosya.eftu`) & Bundle (`--bundle`)**: Harici derleyici (**%0 GCC**) ve 3. parti paket gerektirmez; yalnızca standart işletim sistemi `libc`/`libm` kullanır.
-- **Saf Native (`--native`)**: **%0 C, %0 GCC, %0 libc** — doğrudan Linux x86_64 ELF64 makine kodu üretir.
-- **Maksimum Hız AOT (`--aot`) & C/C++ Kütüphane (`--lib`)**: Sistemdeki `cc`/`gcc`/`clang` ile derler (`cc` yoksa `eftu build` otomatik `--bundle`'a düşer).
-- **HTTPS**: Sistemdeki `libssl` kütüphanesini çalışma anında `dlopen` ile yükler ve TLS sertifikasını doğrular; SHA-256 / HMAC-SHA256 ise %100 yerleşiktir (`%0 OpenSSL`).
+# EftuScript `v1.1.0`
 
-## Hızlı Başlangıç
+**The next-generation scripting language.**
+*Fast, clean, 100% self-hosted — with 44 built-in modules, a 17 MB RAM desktop IDE (`EftuIDE`), pure ~407-byte x86_64 ELF64 output, and one-command GUI app installers.*
 
-```bash
-# Anında çalıştır (Sıfır GCC, dahili VM)
-eftu examples/hello.eftu
+[![Release](https://img.shields.io/badge/release-v1.1.0-4f46e5?style=flat-square)](https://github.com/whyefkan/EftuScript/releases/latest)
+[![License](https://img.shields.io/badge/code-Apache--2.0-059669?style=flat-square)](LICENSE)
+[![Brand](https://img.shields.io/badge/brand-Efkan%20Tun%C3%A7-0f172a?style=flat-square)](TRADEMARK.md)
+[![Modules](https://img.shields.io/badge/stdlib-44%20modules-4f46e5?style=flat-square)](#44-built-in-standard-modules)
+[![Tests](https://img.shields.io/badge/tests-38%2F38%20passing-059669?style=flat-square)](#benchmarks--verified-tests)
 
-# Etkileşimli REPL
-eftu
+<br />
 
-# Akıllı derleme (C derleyici varsa ~17 KB #1 hızlı AOT, yoksa %0 GCC bundle)
-eftu build examples/full_power.eftu ./app
-./app
+### Direct Downloads
 
-# Her zaman %0 GCC tek parça bundle (~615 KB, 42 modül, ~5 ms)
-eftu build --bundle examples/full_power.eftu ./app_bundle
+[![Download for Windows](https://img.shields.io/badge/Download%20for%20Windows%20(x64)-EftuScript--Setup.exe-4f46e5?style=for-the-badge&logo=windows)](https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-Setup.exe)
+&nbsp;
+[![Download for Linux](https://img.shields.io/badge/Download%20for%20Linux%20(x64)-577%20KB%20.tar.gz-0f172a?style=for-the-badge&logo=linux)](https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-1.1.0-linux-x86_64.tar.gz)
 
-# %0 C / %0 GCC / %0 Linker / %0 libc saf x86_64 ELF64 binary (~407–650 byte!)
-eftu build --native examples/native_x64_fib.eftu ./fib_x64
-./fib_x64
+</div>
 
-# Maksimum hızda AOT native binary (gerçek paralel pthread + HTTP sunucu)
-eftu build --aot examples/server.eftu ./server
+---
 
-# C/C++/Oyun Motoru paylaşımlı kütüphanesi (.so + .h) üret
-eftu build --lib examples/game_math.eftu ./libgame.so
+## Why EftuScript?
 
-# Proje oluştur, test çalıştır, sistem kontrolü & yerel OS installer paketle
-eftu init myapp
-eftu test tests/v081_audit_fixes_test.eftu
-eftu package examples/hello.eftu mytool
-eftu doctor
+- **Zero External Dependencies** — A single ~1.3 MB binary ships the compiler, Turbo Bytecode VM, 44 standard modules, and native GUI engine.
+- **100% Self-Hosted** — Lexer, parser, VMs, AOT compiler, and pure x86_64 ELF64 backend are all written in EftuScript itself.
+- **Built-in `EftuIDE` (17 MB RAM)** — Ships with its own frameless TrueType code editor featuring Light & Dark themes, 7 interface languages, and instant `F5` run.
+- **One-Command App Installers** — Run `eftu build --installer app.eftu MyApp` to generate a modern 5-step, 7-language Windows Setup Wizard for your own apps.
+- **Embeddable Anywhere** — Compile any `.eftu` file to `.so` / `.dll` with an auto-generated native header.
+
+<div align="center">
+  <img src="website/assets/ide-dark.png" alt="EftuIDE Dark Theme" width="840" />
+</div>
+
+---
+
+## Quick Start
+
+```eftu
+# hello.eftu — Clean, readable EftuScript
+fn greet(name: str) -> str = "Hello, {name}!"
+
+nums = [10, 20, 30, 40]
+doubled = nums.map { |x| x * 2 }
+
+print(greet("Eftu"))
+print("Sum: {nums.sum()} | Doubled: {doubled}")
+3.times { |i| print("Step {i + 1}") }
 ```
 
-## Çalıştırma Modları & Teknik Şeffaflık
-
-| Mod | Komut | Boyut | Bağımlılık | `task.spawn` Davranışı |
-|---|---|---|---|---|
-| **Zero-GCC VM** | `eftu file.eftu` | ~615 KB (`eftu`) | Sistem `libc`/`libm` (+ hedef sistemin varsayılan C çalışma zamanı) | Deterministik sıralı çalıştırma |
-| **Zero-GCC Bundle** | `eftu build --bundle` | ~615 KB | Sistem `libc`/`libm` (+ hedef sistemin varsayılan C çalışma zamanı) | Deterministik sıralı çalıştırma |
-| **Pure ELF64** | `eftu build --native` | **~407–650 B** | **%0 dinamik bağımlılık (tamamen statik)** | Linux x86_64 saf makine kodu |
-| **AOT Native** | `eftu build --aot` | **~17 KB** | Sistem `libc`/`libm` + derlemede `cc` | **Gerçek paralel OS thread (`pthread`)** |
-
-## Kendi Kendini Yeniden Derleme & Doğrulama
-
 ```bash
-./scripts/rebuild.sh
-./scripts/verify.sh
-./scripts/package-release.sh
+# Create a new project
+eftu init my_app && cd my_app
+
+# Run instantly (Zero-GCC Turbo Bytecode VM)
+eftu main.eftu
+
+# Open the built-in EftuIDE
+eftu ide
+
+# Compile targets
+eftu build app.eftu ./my_app                 # Smart native build
+eftu build --native app.eftu ./my_app_x64    # Pure x86_64 ELF64 (~407 B, 0% libc)
+eftu build --bundle app.eftu ./my_app_bin    # Standalone Zero-GCC bundle
+eftu build --installer app.eftu MyApp        # Branded 5-step GUI Setup Wizard
+eftu build --lib logic.eftu ./liblogic.so    # Shared library + C header
 ```
 
-## Proje Yapısı
+---
 
-- `src/` — %100 EftuScript ile yazılmış Lexer, Parser, VM, Bytecode VM, ELF64 Backend, Diagnostics, Pure Stdlib ve Derleyici
-- `bin/` — Bağımsız `eftu` derleyici ve çalışma zamanı (~615 KB; strip edilmiş dağıtım ~595 KB)
-- `assets/` — Minimalist vektörel EftuScript logosu (`eftuscript.svg`)
-- `editors/vscode-eftuscript/` — VS Code `.eftu` renklendirme eklentisi
-- `examples/` — CLI, HTTP sunucu, pure x86_64 ELF64 ve C++ entegrasyon örnekleri
-- `tests/` — Otomatik doğrulama test paketi
-- `docs/` — Güncel söz dizimi ve 42 modül rehberi (`SYNTAX.md`)
+## Benchmarks & Verified Tests
 
-## Lisans
+| EftuScript Engine | `fib(30)` Time | Speedup vs v0.8 |
+|---|---:|---:|
+| **EftuScript 1.1.0 — AOT Native** | **6.1 ms** | **68× faster** |
+| **EftuScript 1.1.0 — Turbo Bytecode VM** | **89.4 ms** | **4.7× faster** |
+| EftuScript v1.0 — Bytecode VM v1 | 165.0 ms | 2.5× faster |
+| EftuScript v0.8 — Early AST-VM | 420.0 ms | 1× baseline |
 
-Kapalı kaynak — Tüm hakları saklıdır. Detaylar için [LICENSE](LICENSE) dosyasına bakın.
+| Target Format | Hello-World Size | Requirements |
+|---|---:|---|
+| **Pure ELF64 (`--native`)** | **~407 B** | Nothing — 100% static x86_64 |
+| **AOT Native (`--aot`)** | **~17 KB** | System `libc`/`libm` + `cc` at build time |
+| **Standalone Bundle (`--bundle`)** | **~615 KB** | System `libc`/`libm` (Zero-GCC) |
+| **Full Toolchain + EftuIDE** | **1.3 MB** | Ready out of the box |
+
+All **38 automated verification test suites** in [`tests/`](tests/) pass 100% via `./scripts/verify.sh`, including self-hosting Stage-1 → Stage-2 compiler bootstrap verification.
+
+---
+
+## 44 Built-in Standard Modules
+
+`fs` · `path` · `os` · `sys` · `env` · `proc` · `time` · `gc` · `gui` · `ui` · `term` · `cli` · `http` · `tcp` · `net` · `router` · `url` · `query` · `json` · `csv` · `toml` · `ini` · `db` · `kv` · `crypto` · `rand` · `uuid` · `base64` · `hex` · `task` · `sync` · `cache` · `queue` · `re` · `text` · `fmt` · `tmpl` · `diff` · `table` · `math` · `stats` · `valid` · `args` · `log`
+
+---
+
+## Story & Creator
+
+Created by **Efkan Tunç** (born 2007). After two earlier language experiments (*Ekansy* and *BiBies*), **EftuScript** was born from a personal memory and built through persistence into a fast, lightweight, independent programming language.
+
+## License & Brand Rights
+
+- **Source Code:** Open-source under the [Apache License 2.0](LICENSE).
+- **Name, Brand & Commercial Rights:** The names **EftuScript** and **EftuIDE**, the official logo, the **Eftu** mascot, official distribution, advertising, and sponsorship rights belong exclusively to **Efkan Tunç**. See [TRADEMARK.md](TRADEMARK.md).

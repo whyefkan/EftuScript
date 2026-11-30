@@ -81,11 +81,11 @@
           </p>
 
           <div class="hero-cta">
-            <a href="#download" class="btn btn-primary btn-lg" data-dl-placeholder>
+            <a href="https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-Setup.exe" class="btn btn-primary btn-lg">
               <i data-ic="windows" data-ic-size="18"></i>
               <span><span data-i18n="hero_dl_detect">Download for</span> Windows</span>
             </a>
-            <a href="#download" class="btn btn-secondary btn-lg" data-dl-placeholder>
+            <a href="https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-1.1.0-linux-x86_64.tar.gz" class="btn btn-secondary btn-lg">
               <i data-ic="linux" data-ic-size="20"></i>
               <span><span data-i18n="hero_dl_detect">Download for</span> Linux</span>
             </a>
@@ -135,15 +135,56 @@
     </div>
   </div>
 
-  <!-- OUR STORY & PHILOSOPHY -->
+  <!-- OUR STORY, JOURNEY & CREATOR -->
   <section id="story" class="section">
     <div class="wrap">
-      <div class="sec-head reveal">
-        <span class="sec-label" data-i18n="story_eyebrow">Our Story &amp; Philosophy</span>
-        <h2 data-i18n-html="story_h">Born from a simple dream: <span class="accent">build freely, without bloat.</span></h2>
-        <p data-i18n="story_p">EftuScript didn't start in a giant corporation. It was born from one developer's passion to create an independent, lightweight and joyful language from scratch — where you don't need gigabytes of runtimes or complicated toolchains just to bring an idea to life.</p>
+      <div class="story-split reveal">
+        <div class="story-text">
+          <span class="sec-label" data-i18n="story_eyebrow">Our Story &amp; Creator</span>
+          <h2 style="font-size:clamp(2rem,3.6vw,2.8rem);line-height:1.1;letter-spacing:-0.035em;font-weight:800;margin-bottom:20px;" data-i18n-html="story_h">Born from longing, built through <span class="accent">persistence.</span></h2>
+          <p data-i18n-html="story_p1">EftuScript carries a deeply personal story in its very name. It was born from the initials of its creator, <b>Efkan Tunç</b>, and someone he met in his final year of high school — two unforgettable months that remained the brightest memory of his life, followed by a loss and longing he turned into creation.</p>
+          <p data-i18n="story_p2">Instead of giving up, that longing became fuel. Over two years of relentless experiments, setbacks, and late nights — helped by the rise of modern AI tools — what began as a personal promise evolved into a fast, lightweight, embeddable language tested in real projects.</p>
+        </div>
+
+        <div class="story-mascot">
+          <img src="assets/eftu-heart.png" alt="Eftu holding a broken heart" />
+          <small data-i18n="story_cap">"Every line of EftuScript carries a memory — built so others can create with ease and speed."</small>
+        </div>
       </div>
 
+      <!-- 3-STEP JOURNEY: EKANSY -> BIBIES -> EFTUSCRIPT -->
+      <div class="journey-row reveal">
+        <div class="journey-step">
+          <span class="j-ver" data-i18n="j1_t">Attempt #1</span>
+          <h4 data-i18n="j1_h">Ekansy</h4>
+          <p data-i18n="j1_p">The first language experiment. Reached bootstrapping into itself before getting tangled in complex bugs.</p>
+        </div>
+        <div class="journey-step">
+          <span class="j-ver" data-i18n="j2_t">Attempt #2</span>
+          <h4 data-i18n="j2_h">BiBies</h4>
+          <p data-i18n="j2_p">A year later, a second fresh start with sharper ideas — eventually paused after another hard battle with errors.</p>
+        </div>
+        <div class="journey-step now">
+          <span class="j-ver" data-i18n="j3_t">Today • v1.1.0</span>
+          <h4 data-i18n="j3_h">EftuScript</h4>
+          <p data-i18n="j3_p">Built with experience, perseverance, and modern AI tooling — a lightweight, fast, embeddable language powering real apps.</p>
+        </div>
+      </div>
+
+      <!-- CREATOR BIO CARD -->
+      <div class="creator-card reveal" style="margin-bottom:44px;">
+        <div class="creator-avatar">ET</div>
+        <div>
+          <div class="creator-meta">
+            <h3>Efkan Tunç</h3>
+            <span class="creator-pill" data-i18n="cr_role">Creator &amp; Founder</span>
+            <span class="creator-pill" data-i18n="cr_born">Born 2007</span>
+          </div>
+          <p data-i18n="cr_bio">Since childhood, Efkan Tunç dreamed of building his own operating system, game engine, games, and programming language. He achieved most of those dreams — building his own games, game engine, and even experimenting with a custom Linux distribution — before pouring everything he learned into creating EftuScript.</p>
+        </div>
+      </div>
+
+      <!-- 4 PHILOSOPHY PILLARS -->
       <div class="claims-grid reveal" style="grid-template-columns:repeat(2,1fr);">
         <div class="claim-card">
           <div class="claim-ic"><i data-ic="feather" data-ic-size="21"></i></div>
@@ -442,9 +483,9 @@
           <div class="dl-specs">
             <span class="dl-spec">Windows 10 / 11</span>
             <span class="dl-spec">x86_64</span>
-            <span class="dl-spec">~1.8 MB .exe</span>
+            <span class="dl-spec">4.9 MB .exe</span>
           </div>
-          <a href="#" class="btn btn-primary btn-lg" data-dl-placeholder>
+          <a href="https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-Setup.exe" class="btn btn-primary btn-lg">
             <i data-ic="download" data-ic-size="18"></i>
             <span data-i18n="dl_win_btn">Download EftuScript-Setup.exe</span>
           </a>
@@ -459,12 +500,45 @@
           <div class="dl-specs">
             <span class="dl-spec">Ubuntu / Arch / Fedora</span>
             <span class="dl-spec">x86_64</span>
-            <span class="dl-spec">574 KB .tar.gz</span>
+            <span class="dl-spec">577 KB .tar.gz</span>
           </div>
-          <a href="#" class="btn btn-secondary btn-lg" data-dl-placeholder>
+          <a href="https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-1.1.0-linux-x86_64.tar.gz" class="btn btn-secondary btn-lg">
             <i data-ic="download" data-ic-size="18"></i>
             <span data-i18n="dl_lin_btn">Download .tar.gz</span>
           </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- OPEN SOURCE & TRADEMARK LICENSE -->
+  <section id="license" class="section">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="sec-label" data-i18n="lic_eyebrow">Open Source &amp; Brand Rights</span>
+        <h2 data-i18n-html="lic_h">Open to build with. <span class="accent">Protected in identity.</span></h2>
+        <p data-i18n="lic_p">EftuScript is proudly open-source so developers everywhere can learn, inspect, and build freely — while its brand, name, and official identity remain exclusively with its creator.</p>
+      </div>
+
+      <div class="license-grid reveal">
+        <div class="lic-card">
+          <h3><i data-ic="code" data-ic-size="20"></i><span data-i18n="lic1_h">Open Source Code (Apache-2.0)</span></h3>
+          <p data-i18n="lic1_p">The language and runtime source code are open for everyone to read, learn from, and use in personal or commercial software.</p>
+          <ul class="lic-list">
+            <li><i data-ic="checkCircle" data-ic-size="16"></i><span data-i18n="lic1_1">Free to use, study, and build applications with</span></li>
+            <li><i data-ic="checkCircle" data-ic-size="16"></i><span data-i18n="lic1_2">Transparent compiler, VM, and standard library</span></li>
+            <li><i data-ic="checkCircle" data-ic-size="16"></i><span data-i18n="lic1_3">Community bug reports and contributions welcome</span></li>
+          </ul>
+        </div>
+
+        <div class="lic-card brand-rights">
+          <h3><i data-ic="shield" data-ic-size="20"></i><span data-i18n="lic2_h">Brand, Name &amp; Commercial Rights</span></h3>
+          <p data-i18n="lic2_p">All trademark, official distribution, sponsorship, and advertising rights belong exclusively to Efkan Tunç.</p>
+          <ul class="lic-list">
+            <li><i data-ic="lock" data-ic-size="16"></i><span data-i18n="lic2_1">Creator &amp; Sole Owner: Efkan Tunç</span></li>
+            <li><i data-ic="lock" data-ic-size="16"></i><span data-i18n="lic2_2">The names "EftuScript", "EftuIDE", logo &amp; Eftu mascot are reserved</span></li>
+            <li><i data-ic="lock" data-ic-size="16"></i><span data-i18n="lic2_3">Official releases, partnerships &amp; advertising require permission</span></li>
+          </ul>
         </div>
       </div>
     </div>
