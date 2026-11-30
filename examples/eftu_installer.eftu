@@ -1,0 +1,562 @@
+# EftuScript 1.1.0 — 5-Step, 7-Language Modern GUI Setup Wizard
+# 100% EftuScript — 0% third-party dependencies — Single-File Self-Contained Setup.exe!
+
+F_UI   = 0
+F_MONO = 1
+F_BOLD = 2
+
+fn lang_name(code) {
+    if code == "tr" { return "Türkçe" }
+    if code == "de" { return "Deutsch" }
+    if code == "fr" { return "Français" }
+    if code == "es" { return "Español" }
+    if code == "ru" { return "Русский" }
+    if code == "pt" { return "Português" }
+    return "English"
+}
+
+fn make_tr(lang) {
+    if lang == "tr" {
+        return {
+            "title": "EftuScript 1.1.0 Kurulum Sihirbazı",
+            "step": "Adım ", "of5": " / 5",
+            "s1_h": "EftuScript'e Hoş Geldiniz",
+            "s1_p1": "EftuScript; sıfır bağımlılıklı, %100 kendi kendini derleyen, hızlı ve",
+            "s1_p2": "modern bir programlama dilidir. Yanında hafif EftuIDE editörü ile gelir.",
+            "s1_p3": "Bu sihirbaz EftuScript derleyicisini ve EftuIDE'yi bilgisayarınıza kurar.",
+            "lang_lbl": "Kurulum Dili",
+            "s2_h": "Lisans ve Kullanım Koşulları",
+            "s2_acc": "Lisans sözleşmesini okudum ve kabul ediyorum",
+            "s3_h": "Kurulum Klasörü ve Seçenekler",
+            "loc": "Kurulum Klasörü",
+            "opts": "Seçenekler",
+            "o1": "eftu CLI derleyicisini kur ve PATH'e ekle",
+            "o2": "Masaüstü ve Başlat Menüsü kısayolları oluştur",
+            "o3": ".eftu dosyalarına EftuScript ikonu ve Sağ Tık menüsü ekle",
+            "s4_h": "EftuScript 1.1.0 Kuruluyor...",
+            "s5_h": "Kurulum Tamamlandı!",
+            "s5_p": "EftuScript 1.1.0 ve EftuIDE kullanıma hazır.",
+            "un_h": "EftuScript Kaldırıldı",
+            "un_p": "Tüm dosyalar, kısayollar ve kayıt defteri girdileri temizlendi.",
+            "next": "İleri >", "back": "< Geri", "cancel": "İptal",
+            "install": "Şimdi Kur", "uninst": "Kaldır", "finish": "Bitir",
+            "launch": "EftuIDE'yi Aç", "close": "Kapat"
+        }
+    }
+    if lang == "de" {
+        return {
+            "title": "EftuScript 1.1.0 Setup-Assistent",
+            "step": "Schritt ", "of5": " / 5",
+            "s1_h": "Willkommen bei EftuScript",
+            "s1_p1": "EftuScript ist eine schnelle, eigenständige Programmiersprache ohne",
+            "s1_p2": "Abhängigkeiten — inklusive des schlanken Code-Editors EftuIDE.",
+            "s1_p3": "Dieser Assistent installiert EftuScript und EftuIDE auf Ihrem PC.",
+            "lang_lbl": "Installationssprache",
+            "s2_h": "Lizenzvereinbarung",
+            "s2_acc": "Ich akzeptiere die Lizenzvereinbarung",
+            "s3_h": "Zielordner und Optionen",
+            "loc": "Installationsordner",
+            "opts": "Optionen",
+            "o1": "eftu CLI installieren und zum PATH hinzufügen",
+            "o2": "Desktop- & Startmenü-Verknüpfungen erstellen",
+            "o3": ".eftu-Dateien mit EftuScript-Symbol & Kontextmenü verknüpfen",
+            "s4_h": "EftuScript 1.1.0 wird installiert...",
+            "s5_h": "Installation abgeschlossen!",
+            "s5_p": "EftuScript 1.1.0 und EftuIDE sind einsatzbereit.",
+            "un_h": "EftuScript wurde deinstalliert",
+            "un_p": "Alle Dateien und Verknüpfungen wurden sauber entfernt.",
+            "next": "Weiter >", "back": "< Zurück", "cancel": "Abbrechen",
+            "install": "Installieren", "uninst": "Entfernen", "finish": "Fertig",
+            "launch": "EftuIDE starten", "close": "Schließen"
+        }
+    }
+    if lang == "fr" {
+        return {
+            "title": "Assistant d'installation EftuScript 1.1.0",
+            "step": "Étape ", "of5": " / 5",
+            "s1_h": "Bienvenue dans EftuScript",
+            "s1_p1": "EftuScript est un langage rapide, autonome et sans dépendances,",
+            "s1_p2": "livré avec son éditeur de code léger EftuIDE.",
+            "s1_p3": "Cet assistant va installer EftuScript et EftuIDE sur votre PC.",
+            "lang_lbl": "Langue d'installation",
+            "s2_h": "Contrat de licence",
+            "s2_acc": "J'accepte les termes du contrat de licence",
+            "s3_h": "Dossier et options",
+            "loc": "Dossier d'installation",
+            "opts": "Options",
+            "o1": "Installer eftu CLI et ajouter au PATH",
+            "o2": "Créer les raccourcis Bureau et Menu Démarrer",
+            "o3": "Associer les fichiers .eftu avec l'icône EftuScript",
+            "s4_h": "Installation d'EftuScript 1.1.0...",
+            "s5_h": "Installation terminée !",
+            "s5_p": "EftuScript 1.1.0 et EftuIDE sont prêts.",
+            "un_h": "EftuScript désinstallé",
+            "un_p": "Tous les fichiers et raccourcis ont été supprimés.",
+            "next": "Suivant >", "back": "< Retour", "cancel": "Annuler",
+            "install": "Installer", "uninst": "Désinstaller", "finish": "Terminer",
+            "launch": "Lancer EftuIDE", "close": "Fermer"
+        }
+    }
+    if lang == "es" {
+        return {
+            "title": "Asistente de instalación EftuScript 1.1.0",
+            "step": "Paso ", "of5": " / 5",
+            "s1_h": "Bienvenido a EftuScript",
+            "s1_p1": "EftuScript es un lenguaje rápido, autónomo y sin dependencias,",
+            "s1_p2": "que incluye el editor ligero EftuIDE.",
+            "s1_p3": "Este asistente instalará EftuScript y EftuIDE en tu equipo.",
+            "lang_lbl": "Idioma de instalación",
+            "s2_h": "Acuerdo de licencia",
+            "s2_acc": "Acepto los términos del acuerdo de licencia",
+            "s3_h": "Ubicación y opciones",
+            "loc": "Carpeta de instalación",
+            "opts": "Opciones",
+            "o1": "Instalar eftu CLI y añadir al PATH",
+            "o2": "Crear accesos directos en Escritorio y Menú Inicio",
+            "o3": "Asociar archivos .eftu con el icono de EftuScript",
+            "s4_h": "Instalando EftuScript 1.1.0...",
+            "s5_h": "¡Instalación completada!",
+            "s5_p": "EftuScript 1.1.0 y EftuIDE están listos.",
+            "un_h": "EftuScript desinstalado",
+            "un_p": "Todos los archivos y accesos directos fueron eliminados.",
+            "next": "Siguiente >", "back": "< Atrás", "cancel": "Cancelar",
+            "install": "Instalar", "uninst": "Desinstalar", "finish": "Finalizar",
+            "launch": "Abrir EftuIDE", "close": "Cerrar"
+        }
+    }
+    if lang == "ru" {
+        return {
+            "title": "Мастер установки EftuScript 1.1.0",
+            "step": "Шаг ", "of5": " / 5",
+            "s1_h": "Добро пожаловать в EftuScript",
+            "s1_p1": "EftuScript — быстрый автономный язык программирования без",
+            "s1_p2": "зависимостей с лёгким редактором кода EftuIDE.",
+            "s1_p3": "Мастер установит компилятор EftuScript и EftuIDE на ваш ПК.",
+            "lang_lbl": "Язык установки",
+            "s2_h": "Лицензионное соглашение",
+            "s2_acc": "Я принимаю условия лицензионного соглашения",
+            "s3_h": "Папка и параметры",
+            "loc": "Папка установки",
+            "opts": "Параметры",
+            "o1": "Установить eftu CLI и добавить в PATH",
+            "o2": "Создать ярлыки на Рабочем столе и в меню Пуск",
+            "o3": "Связать файлы .eftu со значком EftuScript",
+            "s4_h": "Установка EftuScript 1.1.0...",
+            "s5_h": "Установка завершена!",
+            "s5_p": "EftuScript 1.1.0 и EftuIDE готовы к работе.",
+            "un_h": "EftuScript удалён",
+            "un_p": "Все файлы и ярлыки успешно удалены.",
+            "next": "Далее >", "back": "< Назад", "cancel": "Отмена",
+            "install": "Установить", "uninst": "Удалить", "finish": "Готово",
+            "launch": "Запустить EftuIDE", "close": "Закрыть"
+        }
+    }
+    if lang == "pt" {
+        return {
+            "title": "Assistente de Instalação EftuScript 1.1.0",
+            "step": "Passo ", "of5": " / 5",
+            "s1_h": "Bem-vindo ao EftuScript",
+            "s1_p1": "EftuScript é uma linguagem rápida, autônoma e sem dependências,",
+            "s1_p2": "acompanhada do editor leve EftuIDE.",
+            "s1_p3": "Este assistente instalará o EftuScript e o EftuIDE no seu PC.",
+            "lang_lbl": "Idioma da instalação",
+            "s2_h": "Contrato de Licença",
+            "s2_acc": "Eu aceito os termos do contrato de licença",
+            "s3_h": "Local e Opções",
+            "loc": "Pasta de instalação",
+            "opts": "Opções",
+            "o1": "Instalar eftu CLI e adicionar ao PATH",
+            "o2": "Criar atalhos na Área de Trabalho e Menu Iniciar",
+            "o3": "Associar arquivos .eftu com o ícone do EftuScript",
+            "s4_h": "Instalando EftuScript 1.1.0...",
+            "s5_h": "Instalação Concluída!",
+            "s5_p": "EftuScript 1.1.0 e EftuIDE estão prontos.",
+            "un_h": "EftuScript desinstalado",
+            "un_p": "Todos os arquivos e atalhos foram removidos.",
+            "next": "Avançar >", "back": "< Voltar", "cancel": "Cancelar",
+            "install": "Instalar", "uninst": "Desinstalar", "finish": "Concluir",
+            "launch": "Abrir EftuIDE", "close": "Fechar"
+        }
+    }
+    return {
+        "title": "EftuScript 1.1.0 Setup Wizard",
+        "step": "Step ", "of5": " / 5",
+        "s1_h": "Welcome to EftuScript",
+        "s1_p1": "EftuScript is a fast, zero-dependency, 100% self-hosted programming",
+        "s1_p2": "language featuring its own lightweight code editor, EftuIDE.",
+        "s1_p3": "This wizard will install EftuScript CLI & EftuIDE on your computer.",
+        "lang_lbl": "Setup Language",
+        "s2_h": "License Agreement",
+        "s2_acc": "I have read and accept the License Agreement",
+        "s3_h": "Install Location & Options",
+        "loc": "Install Location",
+        "opts": "Installation Options",
+        "o1": "Install eftu CLI & add to User PATH",
+        "o2": "Create Desktop & Start Menu shortcuts",
+        "o3": "Associate .eftu files with EftuScript icon & Right-Click menu",
+        "s4_h": "Installing EftuScript 1.1.0...",
+        "s5_h": "Installation Complete!",
+        "s5_p": "EftuScript 1.1.0 & EftuIDE are ready to use.",
+        "un_h": "EftuScript Uninstalled",
+        "un_p": "All files, shortcuts and registry entries were removed cleanly.",
+        "next": "Next >", "back": "< Back", "cancel": "Cancel",
+        "install": "Install Now", "uninst": "Uninstall", "finish": "Finish",
+        "launch": "Launch EftuIDE", "close": "Close"
+    }
+}
+
+fn in_rect(mx, my, x, y, w, h) {
+    return mx >= x and mx < x + w and my >= y and my < y + h
+}
+
+fn draw_box(c, x, y, w, h, col) {
+    gui.rect(c, x, y, w, 1, col)
+    gui.rect(c, x, y + h - 1, w, 1, col)
+    gui.rect(c, x, y, 1, h, col)
+    gui.rect(c, x + w - 1, y, 1, h, col)
+}
+
+fn draw_btn(c, x, y, w, h, label, bg, bg_hov, fg, bcol, mx, my, fsz) {
+    hov = in_rect(mx, my, x, y, w, h)
+    gui.rect(c, x, y, w, h, hov ? bg_hov : bg)
+    if bcol >= 0 { draw_box(c, x, y, w, h, bcol) }
+    tw = gui.text_w(label, fsz, F_BOLD)
+    gui.draw_text(c, x + (w - tw) / 2, y + (h - fsz) / 2 - 1, label, fg, fsz, F_BOLD)
+    return hov
+}
+
+fn draw_check(c, x, y, w, label, checked, mx, my) {
+    hov = in_rect(mx, my, x, y, w, 26)
+    gui.rect(c, x, y + 3, 18, 18, checked ? 0x007ACC : 0x2D2D30)
+    draw_box(c, x, y + 3, 18, 18, checked ? 0x007ACC : (hov ? 0x858585 : 0x454545))
+    if checked {
+        gui.line(c, x + 4, y + 12, x + 7, y + 15, 0xFFFFFF)
+        gui.line(c, x + 7, y + 15, x + 14, y + 8, 0xFFFFFF)
+        gui.line(c, x + 4, y + 13, x + 7, y + 16, 0xFFFFFF)
+        gui.line(c, x + 7, y + 16, x + 14, y + 9, 0xFFFFFF)
+    }
+    gui.draw_text(c, x + 28, y + 5, label, 0xD4D4D4, 13, F_UI)
+    return hov
+}
+
+fn main() {
+    args = sys.args()
+    shot_path = ""
+    ai = 0
+    while ai < len(args) {
+        if args[ai] == "--screenshot" and ai + 1 < len(args) { shot_path = args[ai + 1]; ai = ai + 2; continue }
+        ai = ai + 1
+    }
+
+    W = 600; H = 430
+    c = gui.canvas(W, H)
+
+    is_win = sys.os() == "windows"
+    local_app = env.get("LOCALAPPDATA")
+    if local_app == "" { local_app = env.get("HOME") }
+    if local_app == "" { local_app = "/tmp" }
+    dest = is_win ? (local_app + "\\EftuScript") : (local_app + "/.local/bin")
+
+    lang = "en"
+    dd_open = false
+    accepted = true
+    opt_path = true
+    opt_desk = true
+    opt_assoc = true
+
+    # stage: 0=Welcome+Lang, 1=License, 2=Location+Options, 3=Installing, 4=Done, 5=Uninstalled
+    stage = 0
+    step_i = 0
+    pct = 0
+    status_msg = ""
+    err_msg = ""
+
+    win = -1
+    if shot_path == "" {
+        win = gui.window("EftuScript 1.1.0 Setup", W, H)
+        if win < 0 { print("Cannot open installer window."); return 1 }
+    }
+
+    running = true
+    while running {
+        ev = {"open": true, "mx": -1, "my": -1, "down": false, "clicked": false, "ch": "", "w": W, "h": H}
+        if win >= 0 {
+            ev = gui.poll(win)
+            if not ev.open { running = false; break }
+        }
+
+        tr = make_tr(lang)
+        mx = ev.mx; my = ev.my; clk = ev.clicked
+
+        # === Step 4: Incremental Installation ===
+        if stage == 3 {
+            if step_i == 0 {
+                status_msg = "Extracting EftuScript + EftuIDE..."
+                pct = 25
+                try {
+                    fs.mkdir(dest)
+                    if is_win {
+                        ok_pay = os.extract_payload(dest)
+                        if not ok_pay {
+                            src_d = os.exe_dir()
+                            s_cli = fs.exists(src_d + "\\eftu.exe") ? (src_d + "\\eftu.exe") : "eftu.exe"
+                            s_ide = fs.exists(src_d + "\\EftuIDE.exe") ? (src_d + "\\EftuIDE.exe") : "EftuIDE.exe"
+                            if fs.exists(s_cli) { fs.write_bytes(dest + "\\eftu.exe", fs.read_bytes(s_cli)) }
+                            if fs.exists(s_ide) { fs.write_bytes(dest + "\\EftuIDE.exe", fs.read_bytes(s_ide)) }
+                        }
+                        if not fs.exists(dest + "\\EftuIDE.exe") { err_msg = "Could not write EftuIDE.exe to " + dest }
+                    } else {
+                        src_d = os.exe_dir()
+                        if fs.exists(src_d + "/eftu") { sys.exec("install -m 755 \"" + src_d + "/eftu\" \"" + dest + "/eftu\"") }
+                        if fs.exists(src_d + "/EftuIDE") { sys.exec("install -m 755 \"" + src_d + "/EftuIDE\" \"" + dest + "/EftuIDE\"") }
+                    }
+                } catch e { err_msg = str(e) }
+                step_i = 1
+            } else if step_i == 1 {
+                status_msg = "Updating User PATH..."
+                pct = 55
+                if opt_path and is_win {
+                    sys.exec("powershell -NoProfile -WindowStyle Hidden -Command \"$p=[Environment]::GetEnvironmentVariable('Path','User'); if ($p -notlike '*" + dest + "*') { [Environment]::SetEnvironmentVariable('Path',($p.TrimEnd(';')+';" + dest + "'),'User') }\"")
+                }
+                step_i = 2
+            } else if step_i == 2 {
+                status_msg = "Creating Desktop & Start Menu shortcuts..."
+                pct = 80
+                if opt_desk and is_win {
+                    sys.exec("powershell -NoProfile -WindowStyle Hidden -Command \"$ws=New-Object -ComObject WScript.Shell; $d=[Environment]::GetFolderPath('Desktop'); $s=$ws.CreateShortcut($d+'\\EftuIDE.lnk'); $s.TargetPath='" + dest + "\\EftuIDE.exe'; $s.IconLocation='" + dest + "\\EftuIDE.exe,0'; $s.WorkingDirectory=$d; $s.Save(); $sm=[Environment]::GetFolderPath('Programs'); $s2=$ws.CreateShortcut($sm+'\\EftuIDE.lnk'); $s2.TargetPath='" + dest + "\\EftuIDE.exe'; $s2.IconLocation='" + dest + "\\EftuIDE.exe,0'; $s2.Save()\"")
+                }
+                step_i = 3
+            } else if step_i == 3 {
+                status_msg = "Registering .eftu file icon & association..."
+                pct = 100
+                if opt_assoc and is_win {
+                    sys.exec("reg add \"HKCU\\Software\\Classes\\.eftu\" /ve /d \"EftuScript.File\" /f >NUL 2>&1")
+                    sys.exec("reg add \"HKCU\\Software\\Classes\\EftuScript.File\" /ve /d \"EftuScript Source File\" /f >NUL 2>&1")
+                    sys.exec("reg add \"HKCU\\Software\\Classes\\EftuScript.File\\DefaultIcon\" /ve /d \"\\\"" + dest + "\\EftuIDE.exe\\\",1\" /f >NUL 2>&1")
+                    sys.exec("reg add \"HKCU\\Software\\Classes\\EftuScript.File\\shell\\open\\command\" /ve /d \"\\\"" + dest + "\\EftuIDE.exe\\\" \\\"%%1\\\"\" /f >NUL 2>&1")
+                    sys.exec("reg add \"HKCU\\Software\\Classes\\Directory\\Background\\shell\\EftuIDE\" /ve /d \"Open with EftuIDE\" /f >NUL 2>&1")
+                    sys.exec("reg add \"HKCU\\Software\\Classes\\Directory\\Background\\shell\\EftuIDE\" /v \"Icon\" /d \"\\\"" + dest + "\\EftuIDE.exe\\\",0\" /f >NUL 2>&1")
+                    sys.exec("reg add \"HKCU\\Software\\Classes\\Directory\\Background\\shell\\EftuIDE\\command\" /ve /d \"\\\"" + dest + "\\EftuIDE.exe\\\" \\\"%%V\\\"\" /f >NUL 2>&1")
+                    sys.exec("ie4uinit.exe -show >NUL 2>&1")
+                }
+                # Save chosen installer language into EftuIDE config too!
+                try {
+                    hm_c = env.get("USERPROFILE"); if hm_c == "" { hm_c = env.get("HOME") }
+                    if hm_c != "" {
+                        cfg_f = is_win ? (hm_c + "\\.eftu_ide.json") : (hm_c + "/.eftu_ide.json")
+                        fs.write(cfg_f, json.encode({"lang": lang, "dark": true, "font_sz": 14, "tab_sz": 4, "auto_save": true}))
+                    }
+                } catch e { }
+                stage = 4
+            }
+        }
+
+        # =====================================================================
+        # RENDER — 5-STEP MODERN COMMERCIAL INSTALLER UI
+        # =====================================================================
+        gui.clear(c, 0x1E1E1E)
+
+        # Frameless Title Bar (38px)
+        gui.rect(c, 0, 0, W, 38, 0x252526)
+        gui.rect(c, 0, 37, W, 1, 0x3E3E42)
+        gui.rect(c, 12, 9, 20, 20, 0x007ACC)
+        gui.draw_text(c, 17, 12, "E", 0xFFFFFF, 13, F_BOLD)
+        gui.draw_text(c, 40, 11, tr.title, 0xFFFFFF, 13, F_BOLD)
+
+        cx_min = W - 92; cx_cls = W - 46
+        h_min = in_rect(mx, my, cx_min, 0, 46, 37)
+        if h_min { gui.rect(c, cx_min, 0, 46, 37, 0x3E3E42) }
+        gui.rect(c, cx_min + 18, 19, 10, 1, 0xD4D4D4)
+
+        h_cls = in_rect(mx, my, cx_cls, 0, 46, 37)
+        if h_cls { gui.rect(c, cx_cls, 0, 46, 37, 0xE81123) }
+        xfg = h_cls ? 0xFFFFFF : 0xD4D4D4
+        gui.line(c, cx_cls + 18, 14, cx_cls + 27, 23, xfg)
+        gui.line(c, cx_cls + 27, 14, cx_cls + 18, 23, xfg)
+
+        if clk {
+            if h_cls { running = false }
+            else if h_min and win >= 0 { gui.win_minimize(win) }
+            else if win >= 0 and in_rect(mx, my, 0, 0, cx_min, 38) { gui.win_drag(win, 0) }
+        }
+
+        # Hero Banner + Step Indicator Bar
+        gui.rect(c, 0, 38, W, 82, 0x252526)
+        gui.rect(c, 0, 119, W, 1, 0x3E3E42)
+        gui.rect(c, 28, 54, 46, 46, 0x007ACC)
+        gui.draw_text(c, 38, 63, "eS", 0xFFFFFF, 21, F_BOLD)
+        gui.draw_text(c, 88, 55, "EftuScript + EftuIDE", 0xFFFFFF, 17, F_BOLD)
+        step_num = stage <= 4 ? (stage + 1) : 5
+        gui.draw_text(c, 88, 81, tr.step + str(step_num) + tr.of5 + "  •  EftuScript Installer", 0x9A9A9A, 12, F_UI)
+
+        # Progress Stepper Line (5 segments)
+        si_b = 0
+        while si_b < 5 {
+            seg_w = (W - 56 - 16) / 5
+            gui.rect(c, 28 + si_b * (seg_w + 4), 115, seg_w, 3, si_b < step_num ? 0x007ACC : 0x3E3E42)
+            si_b = si_b + 1
+        }
+
+        # Footer Bar
+        gui.rect(c, 0, H - 62, W, 62, 0x252526)
+        gui.rect(c, 0, H - 62, W, 1, 0x3E3E42)
+
+        # === STAGE 0: WELCOME + 7-LANGUAGE DROPDOWN ===
+        if stage == 0 {
+            gui.draw_text(c, 28, 138, tr.s1_h, 0xFFFFFF, 16, F_BOLD)
+            gui.draw_text(c, 28, 168, tr.s1_p1, 0xCCCCCC, 13, F_UI)
+            gui.draw_text(c, 28, 188, tr.s1_p2, 0xCCCCCC, 13, F_UI)
+            gui.draw_text(c, 28, 216, tr.s1_p3, 0x9A9A9A, 12, F_UI)
+
+            # Language Dropdown
+            gui.draw_text(c, 28, 260, tr.lang_lbl, 0x858585, 11, F_BOLD)
+            dd_x = 28; dd_y = 280; dd_w = 240; dd_h = 30
+            h_dd = in_rect(mx, my, dd_x, dd_y, dd_w, dd_h)
+            gui.rect(c, dd_x, dd_y, dd_w, dd_h, h_dd ? 0x3E3E42 : 0x2D2D30)
+            draw_box(c, dd_x, dd_y, dd_w, dd_h, dd_open ? 0x007ACC : 0x454545)
+            gui.draw_text(c, dd_x + 12, dd_y + 8, lang_name(lang), 0xFFFFFF, 13, F_BOLD)
+            gui.draw_text(c, dd_x + dd_w - 20, dd_y + 8, dd_open ? "^" : "v", 0x9A9A9A, 12, F_BOLD)
+
+            b_cn = draw_btn(c, W - 242, H - 46, 94, 32, tr.cancel, 0x3C3C3C, 0x4B4B4B, 0xD4D4D4, 0x505050, mx, my, 12)
+            b_nx = draw_btn(c, W - 136, H - 46, 108, 32, tr.next, 0x007ACC, 0x1177BB, 0xFFFFFF, -1, mx, my, 12)
+
+            if dd_open {
+                lcodes = ["en", "tr", "de", "fr", "es", "ru", "pt"]
+                lnames = ["English", "Türkçe", "Deutsch", "Français", "Español", "Русский", "Português"]
+                ly0 = dd_y - 7 * 26
+                gui.rect(c, dd_x, ly0, dd_w, 7 * 26, 0x252526)
+                li = 0; picked = false
+                while li < 7 {
+                    iy = ly0 + li * 26
+                    hi = in_rect(mx, my, dd_x, iy, dd_w, 26)
+                    if lang == lcodes[li] { gui.rect(c, dd_x, iy, dd_w, 26, 0x007ACC) }
+                    else if hi { gui.rect(c, dd_x, iy, dd_w, 26, 0x37373D) }
+                    gui.draw_text(c, dd_x + 12, iy + 6, lnames[li], 0xFFFFFF, 12, lang == lcodes[li] ? F_BOLD : F_UI)
+                    if clk and hi { lang = lcodes[li]; dd_open = false; picked = true }
+                    li = li + 1
+                }
+                draw_box(c, dd_x, ly0, dd_w, 7 * 26, 0x007ACC)
+                if clk and not picked { dd_open = false }
+            } else if clk {
+                if h_dd { dd_open = true }
+                else if b_cn { running = false }
+                else if b_nx { stage = 1 }
+            }
+
+        # === STAGE 1: LICENSE AGREEMENT ===
+        } else if stage == 1 {
+            gui.draw_text(c, 28, 138, tr.s2_h, 0xFFFFFF, 15, F_BOLD)
+            gui.rect(c, 28, 166, W - 56, 146, 0x181818)
+            draw_box(c, 28, 166, W - 56, 146, 0x3E3E42)
+            gui.draw_text(c, 40, 178, "EftuScript Proprietary License (v1.1.0)", 0xFFFFFF, 12, F_BOLD)
+            gui.draw_text(c, 40, 200, "Copyright (c) 2026 Efkan. All Rights Reserved.", 0xCCCCCC, 12, F_UI)
+            gui.draw_text(c, 40, 224, "1. You may freely use EftuScript and EftuIDE to write, compile,", 0x9A9A9A, 11, F_UI)
+            gui.draw_text(c, 40, 242, "   and distribute your own applications.", 0x9A9A9A, 11, F_UI)
+            gui.draw_text(c, 40, 264, "2. Reverse engineering or redistributing compiler internals is", 0x9A9A9A, 11, F_UI)
+            gui.draw_text(c, 40, 282, "   prohibited without prior written permission from Efkan.", 0x9A9A9A, 11, F_UI)
+
+            ca = draw_check(c, 28, 322, W - 56, tr.s2_acc, accepted, mx, my)
+
+            b_bk = draw_btn(c, W - 252, H - 46, 100, 32, tr.back, 0x3C3C3C, 0x4B4B4B, 0xD4D4D4, 0x505050, mx, my, 12)
+            b_nx = draw_btn(c, W - 140, H - 46, 112, 32, tr.next, accepted ? 0x007ACC : 0x333333, accepted ? 0x1177BB : 0x333333, accepted ? 0xFFFFFF : 0x777777, -1, mx, my, 12)
+            if clk {
+                if ca { accepted = not accepted }
+                else if b_bk { stage = 0 }
+                else if b_nx and accepted { stage = 2 }
+            }
+
+        # === STAGE 2: LOCATION & OPTIONS ===
+        } else if stage == 2 {
+            gui.draw_text(c, 28, 136, tr.s3_h, 0xFFFFFF, 15, F_BOLD)
+            gui.draw_text(c, 28, 164, tr.loc, 0x858585, 11, F_BOLD)
+            gui.rect(c, 28, 182, W - 56, 30, 0x2D2D30)
+            draw_box(c, 28, 182, W - 56, 30, 0x3E3E42)
+            gui.draw_text(c, 38, 190, dest, 0xD4D4D4, 12, F_MONO)
+
+            gui.draw_text(c, 28, 224, tr.opts, 0x858585, 11, F_BOLD)
+            c1 = draw_check(c, 28, 244, W - 56, tr.o1, opt_path, mx, my)
+            c2 = draw_check(c, 28, 274, W - 56, tr.o2, opt_desk, mx, my)
+            c3 = draw_check(c, 28, 304, W - 56, tr.o3, opt_assoc, mx, my)
+
+            b_un = draw_btn(c, 28, H - 46, 104, 32, tr.uninst, 0x3C3C3C, 0x4B4B4B, 0xD4D4D4, 0x505050, mx, my, 12)
+            b_bk = draw_btn(c, W - 262, H - 46, 100, 32, tr.back, 0x3C3C3C, 0x4B4B4B, 0xD4D4D4, 0x505050, mx, my, 12)
+            b_in = draw_btn(c, W - 150, H - 46, 122, 32, tr.install, 0x007ACC, 0x1177BB, 0xFFFFFF, -1, mx, my, 12)
+
+            if clk {
+                if c1 { opt_path = not opt_path }
+                else if c2 { opt_desk = not opt_desk }
+                else if c3 { opt_assoc = not opt_assoc }
+                else if b_bk { stage = 1 }
+                else if b_in { stage = 3; step_i = 0; pct = 10 }
+                else if b_un {
+                    if is_win {
+                        sys.exec("if exist \"" + dest + "\" rmdir /S /Q \"" + dest + "\"")
+                        sys.exec("powershell -NoProfile -WindowStyle Hidden -Command \"$d=[Environment]::GetFolderPath('Desktop'); Remove-Item -Force ($d+'\\EftuIDE.lnk') -ErrorAction SilentlyContinue; $sm=[Environment]::GetFolderPath('Programs'); Remove-Item -Force ($sm+'\\EftuIDE.lnk') -ErrorAction SilentlyContinue\"")
+                        sys.exec("reg delete \"HKCU\\Software\\Classes\\.eftu\" /f >NUL 2>&1")
+                        sys.exec("reg delete \"HKCU\\Software\\Classes\\EftuScript.File\" /f >NUL 2>&1")
+                        sys.exec("reg delete \"HKCU\\Software\\Classes\\Directory\\Background\\shell\\EftuIDE\" /f >NUL 2>&1")
+                    }
+                    stage = 5
+                }
+            }
+
+        # === STAGE 3: INSTALLING ===
+        } else if stage == 3 {
+            gui.draw_text(c, 28, 178, tr.s4_h, 0xFFFFFF, 15, F_BOLD)
+            gui.draw_text(c, 28, 206, status_msg, 0x9A9A9A, 13, F_UI)
+            gui.rect(c, 28, 242, W - 56, 14, 0x2D2D30)
+            draw_box(c, 28, 242, W - 56, 14, 0x3E3E42)
+            fw = ((W - 56) * pct) / 100
+            if fw > 0 { gui.rect(c, 28, 242, fw, 14, 0x007ACC) }
+            gui.draw_text(c, 28, 264, str(pct) + "%", 0x007ACC, 12, F_BOLD)
+
+        # === STAGE 4: COMPLETE ===
+        } else if stage == 4 {
+            gui.rect(c, 28, 168, 36, 36, 0x0E7A5F)
+            gui.line(c, 37, 186, 43, 192, 0xFFFFFF)
+            gui.line(c, 43, 192, 55, 180, 0xFFFFFF)
+            gui.line(c, 37, 187, 43, 193, 0xFFFFFF)
+            gui.line(c, 43, 193, 55, 181, 0xFFFFFF)
+            gui.draw_text(c, 76, 170, tr.s5_h, 0xFFFFFF, 16, F_BOLD)
+            gui.draw_text(c, 76, 194, tr.s5_p, 0x9A9A9A, 12, F_UI)
+            gui.draw_text(c, 28, 232, dest, 0x858585, 12, F_MONO)
+            if err_msg != "" { gui.draw_text(c, 28, 258, "Note: " + err_msg, 0xF48771, 11, F_UI) }
+
+            b_fin = draw_btn(c, W - 278, H - 46, 100, 32, tr.finish, 0x3C3C3C, 0x4B4B4B, 0xD4D4D4, 0x505050, mx, my, 12)
+            b_lnc = draw_btn(c, W - 166, H - 46, 138, 32, tr.launch, 0x007ACC, 0x1177BB, 0xFFFFFF, -1, mx, my, 12)
+            if clk {
+                if b_fin { running = false }
+                else if b_lnc {
+                    if is_win { sys.exec("start \"\" \"" + dest + "\\EftuIDE.exe\"") }
+                    else { sys.exec("\"" + dest + "/EftuIDE\" >/dev/null 2>&1 &") }
+                    running = false
+                }
+            }
+
+        # === STAGE 5: UNINSTALLED ===
+        } else if stage == 5 {
+            gui.draw_text(c, 28, 182, tr.un_h, 0xFFFFFF, 16, F_BOLD)
+            gui.draw_text(c, 28, 210, tr.un_p, 0x9A9A9A, 13, F_UI)
+            b_ok = draw_btn(c, W - 124, H - 46, 96, 32, tr.close, 0x007ACC, 0x1177BB, 0xFFFFFF, -1, mx, my, 12)
+            if clk and b_ok { running = false }
+        }
+
+        draw_box(c, 0, 0, W, H, 0x007ACC)
+
+        if shot_path != "" {
+            gui.save_ppm(c, shot_path)
+            print("Saved wizard preview to: " + shot_path)
+            gui.free(c)
+            return 0
+        }
+
+        gui.present(win, c)
+        time.sleep(12)
+    }
+
+    if win >= 0 { gui.close(win) }
+    gui.free(c)
+    return 0
+}
+
+main()

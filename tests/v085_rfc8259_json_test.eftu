@@ -1,0 +1,51 @@
+# EftuScript v0.8.5 — Strict RFC 8259 JSON & Hex/UUID Hardening Regression Test (VM + AOT + Bundle)
+
+# 1. Valid RFC 8259 JSON (including \uXXXX, exponents, negative floats, whitespace)
+assert(json.decode('0') == 0, "valid 0")
+assert(json.decode('-0') == 0, "valid -0")
+assert(json.decode('1.5e2') == 150.0, "valid sci float")
+assert(json.decode('-3.25E-1') == -0.325, "valid neg exp")
+assert(json.decode('"\\u0041\\u0042\\n\\t\\/"') == "AB\n\t/", "valid unicode & escapes")
+assert(json.decode('  {"ok": true, "n": null, "arr": [1, 2.5]}  ').arr[1] == 2.5, "valid nested")
+
+# 2. Invalid RFC 8259 JSON MUST ALL BE REJECTED (trailing garbage, leading zeros, +sign, bad escapes)
+bad = [
+    '+1',
+    '1.2x',
+    'nullx',
+    'true false',
+    '"abc"x',
+    '0x',
+    '01',
+    '-01',
+    '1.',
+    '.5',
+    '1e',
+    '1e+',
+    '-',
+    '[1,]',
+    '{"a":1,}',
+    '[1 2]',
+    '{"a": 01}',
+    '[nullx]',
+    '"\\q"',
+    '"\\u123Z"',
+    '{} []'
+]
+rejected = 0
+for s in bad {
+    try {
+        json.decode(s)
+    } catch e {
+        rejected += 1
+    }
+}
+assert(rejected == len(bad), "all 21 invalid RFC 8259 JSON cases rejected")
+
+# 3. hex.decode odd-length rejection + CSPRNG uuid.v4
+hex_err = false
+try { hex.decode("abc") } catch e { hex_err = true }
+assert(hex_err, "hex.decode rejects odd length")
+assert(valid.uuid(uuid.v4()), "CSPRNG uuid.v4")
+
+print("v0.8.5 RFC 8259 STRICT JSON & HARDENING TEST (21/21 REJECTED) PASSED!")

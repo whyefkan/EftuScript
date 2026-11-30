@@ -1,0 +1,20 @@
+# EftuScript Olgunlaşmış Özellikler Demo
+# String interpolation, struct, try/catch, GC kontrolü!
+
+struct Player {
+    name: str
+    hp: int
+}
+
+p = Player("Efkan", 100)
+print("Player {p.name} joined with {p.hp} HP!")
+
+try {
+    x = 10 / 0
+} catch err {
+    print("Safely recovered from error -> {err}")
+}
+
+gc.collect()
+st = gc.stats()
+print("GC active | Heap: {st.alloc_kb} KB | Cycles: {st.num_gc}")

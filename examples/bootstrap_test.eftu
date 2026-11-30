@@ -1,0 +1,26 @@
+# Self-Hosting Verification Program
+# Bu dosya hem Zero-GCC VM hem Native AOT ile birebir aynı sonucu vermelidir!
+
+const GREETING = "EftuScript Self-Hosting Works!"
+print(GREETING)
+
+3.times { |i|
+    print("Step", i + 1)
+}
+
+fn fib(n: int) -> int {
+    if n <= 1 {
+        return n
+    }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn add(a: int, b: int) -> int = a + b
+
+print("fib(8) =", fib(8))
+print("add(19, 23) =", add(19, 23))
+
+
+
+
+

@@ -1,0 +1,21 @@
+# EftuScript v0.7.5 — 100% Pure EftuScript Stdlib Modules (ini & query, 0 lines of C!)
+
+# 1. ini module (33rd module, 100% written in EftuScript!)
+cfg_text = "# app config\napp = EftuScript\n[server]\nhost = 0.0.0.0\nport = 8080\n"
+cfg = ini.parse(cfg_text)
+assert(cfg.app == "EftuScript", "ini top-level key")
+assert(cfg.server.host == "0.0.0.0", "ini section host")
+assert(cfg.server.port == "8080", "ini section port")
+flat = ini.stringify({"mode": "prod", "workers": 4})
+assert(flat.contains("mode = prod") and flat.contains("workers = 4"), "ini.stringify")
+
+# 2. query module (34th module, 100% written in EftuScript!)
+q = query.parse("?lang=EftuScript&msg=hello%20world&v=0.7.5")
+assert(q.lang == "EftuScript", "query.parse lang")
+assert(q.msg == "hello world", "query.parse url decode")
+assert(q.v == "0.7.5", "query.parse version")
+enc = query.encode({"q": "ai cli", "page": 2})
+dec = query.parse(enc)
+assert(dec.q == "ai cli" and dec.page == "2", "query.encode roundtrip")
+
+print("v0.7.5 100% PURE EFTUSCRIPT STDLIB (INI + QUERY) PASSED!")

@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EftuScript — The Fast, Zero-Dependency Self-Hosted Language</title>
+  <meta name="description" content="EftuScript is a modern, 100% self-hosted programming language with native AOT & pure x86_64 ELF64 compilation, 44 built-in modules, and its own 17 MB RAM desktop IDE." />
+  <link rel="icon" href="assets/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- SEAMLESS MINIMAL HEADER -->
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/logo.png" alt="EftuScript" />
+        <span>EftuScript</span>
+        <span class="brand-ver">1.1.0</span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary">
+        <a href="#playground" data-i18n="nav_playground">Playground</a>
+        <a href="#benchmarks" data-i18n="nav_bench">Benchmarks</a>
+        <a href="#ide" data-i18n="nav_ide">EftuIDE</a>
+        <a href="#download" data-i18n="nav_download">Download</a>
+        <a href="wiki.html" data-i18n="nav_wiki">Wiki</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang-dd" id="langDd">
+          <button type="button" class="ctrl-btn" id="langBtn" aria-label="Language">
+            <i data-ic="globe" data-ic-size="16"></i>
+            <span id="langLabel">EN</span>
+            <i data-ic="chevronDown" data-ic-size="14"></i>
+          </button>
+          <div class="lang-menu" id="langMenu" role="menu"></div>
+        </div>
+
+        <button type="button" id="themeToggle" class="ctrl-btn theme-btn" aria-label="Toggle theme">
+          <i data-ic="moon" data-ic-size="17"></i>
+          <i data-ic="sun" data-ic-size="17"></i>
+        </button>
+
+        <button type="button" id="menuBtn" class="ctrl-btn menu-btn" aria-label="Menu">
+          <i data-ic="menu" data-ic-size="20"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="mobile-drawer" id="mobileDrawer">
+    <a href="#playground" data-i18n="nav_playground">Playground</a>
+    <a href="#ide" data-i18n="nav_ide">EftuIDE</a>
+    <a href="#download" data-i18n="nav_download">Download</a>
+    <a href="wiki.html" data-i18n="nav_wiki">Wiki</a>
+  </div>
+
+  <!-- FULL-SCREEN CINEMATIC OPENING HERO -->
+  <section class="hero">
+    <canvas id="heroCanvas" aria-hidden="true"></canvas>
+
+    <div class="wrap">
+      <div class="hero-grid">
+        <div>
+          <div class="hero-kicker">
+            <span class="dot"></span>
+            <span data-i18n="hero_badge">EftuScript 1.1.0 • Next-Generation Scripting</span>
+          </div>
+
+          <h1>
+            <span data-i18n="hero_title_1">The next-generation</span><br />
+            <span class="accent" data-i18n="hero_title_2">scripting language.</span>
+          </h1>
+
+          <p class="hero-lead" data-i18n-html="hero_sub">
+            EftuScript is a fast, clean and independent programming language built from the ground up. Write readable code, build native desktop apps, web servers and one-click installers — with <b>zero external dependencies</b>.
+          </p>
+
+          <div class="hero-cta">
+            <a href="https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-Setup.exe" class="btn btn-primary btn-lg">
+              <i data-ic="windows" data-ic-size="18"></i>
+              <span><span data-i18n="hero_dl_detect">Download for</span> Windows</span>
+            </a>
+            <a href="https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-1.1.0-linux-x86_64.tar.gz" class="btn btn-secondary btn-lg">
+              <i data-ic="linux" data-ic-size="20"></i>
+              <span><span data-i18n="hero_dl_detect">Download for</span> Linux</span>
+            </a>
+            <a href="wiki.html" class="btn btn-secondary btn-lg">
+              <span data-i18n="nav_wiki">Wiki</span>
+              <i data-ic="arrowRight" data-ic-size="16"></i>
+            </a>
+          </div>
+
+          <div class="hero-cmd">
+            <span class="p">$</span>
+            <span>eftu init my_app &amp;&amp; cd my_app &amp;&amp; eftu ide</span>
+            <button type="button" data-copy="eftu init my_app && cd my_app && eftu ide" title="Copy">
+              <i data-ic="copy" data-ic-size="15"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="hero-mascot">
+          <img src="assets/eftu-mascot.png" alt="Eftu — Official EftuScript Mascot" />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 BOLD METRICS (CENTERED & COMPACT) -->
+  <div class="metrics-band">
+    <div class="wrap">
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-val">17 MB</div>
+          <div class="metric-lbl" data-i18n="st_1_l">EftuIDE memory footprint</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">~407 B</div>
+          <div class="metric-lbl" data-i18n="chip3_s">Pure ELF64 binary</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">44</div>
+          <div class="metric-lbl" data-i18n="st_2_l">Built-in stdlib modules</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">0%</div>
+          <div class="metric-lbl" data-i18n="st_3_l">Third-party dependencies</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OUR STORY, JOURNEY & CREATOR -->
+  <section id="story" class="section">
+    <div class="wrap">
+      <div class="story-split reveal">
+        <div class="story-text">
+          <span class="sec-label" data-i18n="story_eyebrow">Our Story &amp; Creator</span>
+          <h2 style="font-size:clamp(2rem,3.6vw,2.8rem);line-height:1.1;letter-spacing:-0.035em;font-weight:800;margin-bottom:20px;" data-i18n-html="story_h">Born from longing, built through <span class="accent">persistence.</span></h2>
+          <p data-i18n-html="story_p1">EftuScript carries a deeply personal story in its very name. It was born from the initials of its creator, <b>Efkan Tunç</b>, and someone he met in his final year of high school — two unforgettable months that remained the brightest memory of his life, followed by a loss and longing he turned into creation.</p>
+          <p data-i18n="story_p2">Instead of giving up, that longing became fuel. Over two years of relentless experiments, setbacks, and late nights — helped by the rise of modern AI tools — what began as a personal promise evolved into a fast, lightweight, embeddable language tested in real projects.</p>
+        </div>
+
+        <div class="story-mascot">
+          <img src="assets/eftu-heart.png" alt="Eftu holding a broken heart" />
+          <small data-i18n="story_cap">"Every line of EftuScript carries a memory — built so others can create with ease and speed."</small>
+        </div>
+      </div>
+
+      <!-- 3-STEP JOURNEY: EKANSY -> BIBIES -> EFTUSCRIPT -->
+      <div class="journey-row reveal">
+        <div class="journey-step">
+          <span class="j-ver" data-i18n="j1_t">Attempt #1</span>
+          <h4 data-i18n="j1_h">Ekansy</h4>
+          <p data-i18n="j1_p">The first language experiment. Reached bootstrapping into itself before getting tangled in complex bugs.</p>
+        </div>
+        <div class="journey-step">
+          <span class="j-ver" data-i18n="j2_t">Attempt #2</span>
+          <h4 data-i18n="j2_h">BiBies</h4>
+          <p data-i18n="j2_p">A year later, a second fresh start with sharper ideas — eventually paused after another hard battle with errors.</p>
+        </div>
+        <div class="journey-step now">
+          <span class="j-ver" data-i18n="j3_t">Today • v1.1.0</span>
+          <h4 data-i18n="j3_h">EftuScript</h4>
+          <p data-i18n="j3_p">Built with experience, perseverance, and modern AI tooling — a lightweight, fast, embeddable language powering real apps.</p>
+        </div>
+      </div>
+
+      <!-- CREATOR BIO CARD -->
+      <div class="creator-card reveal" style="margin-bottom:44px;">
+        <div class="creator-avatar">ET</div>
+        <div>
+          <div class="creator-meta">
+            <h3>Efkan Tunç</h3>
+            <span class="creator-pill" data-i18n="cr_role">Creator &amp; Founder</span>
+            <span class="creator-pill" data-i18n="cr_born">Born 2007</span>
+          </div>
+          <p data-i18n="cr_bio">Since childhood, Efkan Tunç dreamed of building his own operating system, game engine, games, and programming language. He achieved most of those dreams — building his own games, game engine, and even experimenting with a custom Linux distribution — before pouring everything he learned into creating EftuScript.</p>
+        </div>
+      </div>
+
+      <!-- 4 PHILOSOPHY PILLARS -->
+      <div class="claims-grid reveal" style="grid-template-columns:repeat(2,1fr);">
+        <div class="claim-card">
+          <div class="claim-ic"><i data-ic="feather" data-ic-size="21"></i></div>
+          <h3 data-i18n="phil1_h">Simplicity First</h3>
+          <p data-i18n="phil1_p">Code should read like clear thought. No boilerplate, no cryptic symbols — just clean syntax anyone can learn in minutes.</p>
+        </div>
+        <div class="claim-card">
+          <div class="claim-ic"><i data-ic="gauge" data-ic-size="21"></i></div>
+          <h3 data-i18n="phil2_h">Zero Bloat, Full Control</h3>
+          <p data-i18n="phil2_p">Every kilobyte matters. Our entire desktop IDE runs in 17 MB of RAM, and native binaries start at just 407 bytes.</p>
+        </div>
+        <div class="claim-card">
+          <div class="claim-ic"><i data-ic="layers" data-ic-size="21"></i></div>
+          <h3 data-i18n="phil3_h">Everything Under One Roof</h3>
+          <p data-i18n="phil3_p">Compiler, virtual machine, 44 standard modules, desktop GUI engine, EftuIDE and app installer builder — all crafted as one.</p>
+        </div>
+        <div class="claim-card">
+          <div class="claim-ic"><i data-ic="rocket" data-ic-size="21"></i></div>
+          <h3 data-i18n="phil4_h">Carve Your Own Path</h3>
+          <p data-i18n="phil4_p">Built independently from the ground up, EftuScript stands on its own feet and empowers you to ship your own creations anywhere.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INTERACTIVE PLAYGROUND -->
+  <section id="playground" class="section section-alt">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="sec-label" data-i18n="pg_eyebrow">Playground</span>
+        <h2 data-i18n-html="pg_h">Clean syntax. <span class="accent">Native speed.</span></h2>
+        <p data-i18n="pg_p">Readable, expressive and built for modern software. Pick an example and hit Run.</p>
+      </div>
+
+      <div class="pg reveal">
+        <div class="pg-left">
+          <div class="pg-top">
+            <div class="pg-tabs">
+              <button class="pg-tab active" data-tab="hello">hello.eftu</button>
+              <button class="pg-tab" data-tab="gui">desktop_app.eftu</button>
+              <button class="pg-tab" data-tab="server">server.eftu</button>
+              <button class="pg-tab" data-tab="native">fib_elf64.eftu</button>
+            </div>
+          </div>
+          <div class="pg-body">
+            <div class="pg-nums" id="pgNums"></div>
+            <pre id="pgCode"></pre>
+          </div>
+        </div>
+
+        <div class="pg-right">
+          <div class="pg-top">
+            <span class="pg-out-head" data-i18n="pg_output">Output</span>
+            <div class="pg-actions">
+              <button type="button" class="pg-btn" id="pgCopy"><i data-ic="copy" data-ic-size="14"></i><span data-i18n="pg_copy">Copy</span></button>
+              <button type="button" class="pg-btn run" id="pgRun"><i data-ic="play" data-ic-size="13"></i><span data-i18n="pg_run">Run</span></button>
+            </div>
+          </div>
+          <div class="pg-out" id="pgOut"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- BENCHMARKS & AUTOMATED TESTS -->
+  <section id="benchmarks" class="section">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="sec-label" data-i18n="bench_eyebrow">Benchmarks &amp; Tests</span>
+        <h2 data-i18n-html="bench_h">Measured performance. <span class="accent">Verified quality.</span></h2>
+        <p data-i18n="bench_p">Real measurements comparing earlier EftuScript versions, v1.1.0 and mainstream runtimes — backed by 38 automated test suites.</p>
+      </div>
+
+      <div class="bench-grid reveal">
+        <!-- SPEED EVOLUTION CHART (OUR OWN VERSIONS) -->
+        <div class="bench-card">
+          <div class="bench-card-h">
+            <h3 data-i18n="b1_h">EftuScript Speed Evolution — fib(30)</h3>
+            <span class="bench-tag" data-i18n="b1_tag">68× faster</span>
+          </div>
+          <p class="bench-sub" data-i18n="b1_sub">Comparing our own engines from v0.8 AST-VM to v1.1.0 Turbo Bytecode VM and AOT Native.</p>
+
+          <div class="bar-list">
+            <div>
+              <div class="bar-item-h win"><b>EftuScript 1.1.0 — AOT Native</b><span>6.1 ms</span></div>
+              <div class="bar-track"><div class="bar-fill win" style="width:4%"></div></div>
+            </div>
+            <div>
+              <div class="bar-item-h win"><b>EftuScript 1.1.0 — Turbo Bytecode VM</b><span>89.4 ms</span></div>
+              <div class="bar-track"><div class="bar-fill mid" style="width:22%"></div></div>
+            </div>
+            <div>
+              <div class="bar-item-h"><b>EftuScript v1.0 — Bytecode VM v1</b><span>165.0 ms</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:40%"></div></div>
+            </div>
+            <div>
+              <div class="bar-item-h"><b>EftuScript v0.8 — Early AST-VM</b><span>420.0 ms</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:100%"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- OUTPUT SIZE BY TARGET (OUR OWN FORMATS) -->
+        <div class="bench-card">
+          <div class="bench-card-h">
+            <h3 data-i18n="b2_h">EftuScript Output Size by Target</h3>
+            <span class="bench-tag" data-i18n="b2_tag">From 407 B</span>
+          </div>
+          <p class="bench-sub" data-i18n="b2_sub">Our own distribution formats for a Hello-World program — pick what fits your project.</p>
+
+          <div class="bar-list">
+            <div>
+              <div class="bar-item-h win"><b>Pure ELF64 (--native)</b><span>~407 B</span></div>
+              <div class="bar-track"><div class="bar-fill win" style="width:4%"></div></div>
+            </div>
+            <div>
+              <div class="bar-item-h win"><b>AOT Native (--aot)</b><span>~17 KB</span></div>
+              <div class="bar-track"><div class="bar-fill mid" style="width:14%"></div></div>
+            </div>
+            <div>
+              <div class="bar-item-h"><b>Standalone Bundle (--bundle)</b><span>~615 KB</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:48%"></div></div>
+            </div>
+            <div>
+              <div class="bar-item-h"><b>Full Toolchain + EftuIDE</b><span>1.3 MB</span></div>
+              <div class="bar-track"><div class="bar-fill" style="width:100%"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AUTOMATED TEST SUITES -->
+      <div class="tests-panel reveal">
+        <div class="tests-head">
+          <h3 data-i18n="bt_h">Automated Verification Suites</h3>
+          <span class="tests-summary"><i data-ic="checkCircle" data-ic-size="15"></i><span data-i18n="bt_sum">38 / 38 Suites Passed</span></span>
+        </div>
+
+        <div class="test-grid">
+          <div class="test-row">
+            <div class="test-row-l"><code>v110_deep_audit_stress_test.eftu</code><small data-i18n="t1_d">Overflow guards, string UAF safety, AOT bool &amp; fs.exists</small></div>
+            <span class="pass-pill">PASS</span>
+          </div>
+          <div class="test-row">
+            <div class="test-row-l"><code>v100_elf64_native_v2_test.eftu</code><small data-i18n="t2_d">Pure x86_64 ELF64 machine code (0% C / 0% GCC / 0% libc)</small></div>
+            <span class="pass-pill">PASS</span>
+          </div>
+          <div class="test-row">
+            <div class="test-row-l"><code>v100_language_test.eftu</code><small data-i18n="t3_d">Structs, impl, closures, match &amp; Mark-and-Sweep GC</small></div>
+            <span class="pass-pill">PASS</span>
+          </div>
+          <div class="test-row">
+            <div class="test-row-l"><code>v090_bytecode_vm_test.eftu</code><small data-i18n="t4_d">Threaded Turbo Bytecode VM opcodes &amp; runtime speed</small></div>
+            <span class="pass-pill">PASS</span>
+          </div>
+          <div class="test-row">
+            <div class="test-row-l"><code>v084_hardening_fuzz_test.eftu</code><small data-i18n="t5_d">23 security fuzzing &amp; runtime hardening checks</small></div>
+            <span class="pass-pill">PASS</span>
+          </div>
+          <div class="test-row">
+            <div class="test-row-l"><code>v083_all42_modules_test.eftu</code><small data-i18n="t6_d">All 44 stdlib modules, RFC 8259 JSON &amp; SHA-256</small></div>
+            <span class="pass-pill">PASS</span>
+          </div>
+          <div class="test-row">
+            <div class="test-row-l"><code>v109_ui_app_input_test.eftu</code><small data-i18n="t7_d">Native Win32/X11 frameless GUI &amp; TrueType UI widgets</small></div>
+            <span class="pass-pill">PASS</span>
+          </div>
+          <div class="test-row">
+            <div class="test-row-l"><code>scripts/rebuild.sh (Bootstrap)</code><small data-i18n="t8_d">Stage-1 → Stage-2 self-hosted compiler SHA-256 match</small></div>
+            <span class="pass-pill">PASS</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- EFTUIDE SHOWCASE -->
+  <section id="ide" class="section section-alt">
+    <div class="wrap split">
+      <div class="reveal">
+        <span class="sec-label" data-i18n="ide_eyebrow">EftuIDE</span>
+        <h2 style="font-size:clamp(1.9rem,3.4vw,2.6rem);line-height:1.1;letter-spacing:-0.035em;font-weight:800;margin-bottom:14px;" data-i18n-html="ide_h">A full code editor in <span class="accent">17 MB of RAM.</span></h2>
+        <p style="color:var(--muted);font-size:1.03rem;" data-i18n="ide_p">EftuIDE ships with every installation. Written 100% in EftuScript, it opens instantly and runs your code with a single key.</p>
+
+        <ul class="check-list">
+          <li><i data-ic="checkCircle" data-ic-size="18"></i><span data-i18n="ide_l1">Custom frameless EftuScript interface with crisp Light and Dark themes</span></li>
+          <li><i data-ic="checkCircle" data-ic-size="18"></i><span data-i18n="ide_l2">Syntax highlighting, tabs, find bar, undo &amp; OS clipboard</span></li>
+          <li><i data-ic="checkCircle" data-ic-size="18"></i><span data-i18n="ide_l3">F5 to run — non-blocking output panel with Stop button</span></li>
+          <li><i data-ic="checkCircle" data-ic-size="18"></i><span data-i18n="ide_l4">Native Open / Save dialogs and 7 interface languages</span></li>
+        </ul>
+
+        <a href="#download" class="btn btn-primary">
+          <i data-ic="download" data-ic-size="17"></i>
+          <span data-i18n="ide_cta">Get EftuIDE</span>
+        </a>
+      </div>
+
+      <div class="reveal">
+        <div class="seg">
+          <button type="button" class="active" data-ide-shot="light"><i data-ic="sun" data-ic-size="14"></i><span data-i18n="ide_light">Light</span></button>
+          <button type="button" data-ide-shot="dark"><i data-ic="moon" data-ic-size="14"></i><span data-i18n="ide_dark">Dark</span></button>
+        </div>
+        <div class="shot-frame" id="ideShot">
+          <img class="shot-light" src="assets/ide-light.png" alt="EftuIDE Light" />
+          <img class="shot-dark" src="assets/ide-dark.png" alt="EftuIDE Dark" />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- EXECUTION MODES -->
+  <section class="section">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="sec-label" data-i18n="cmp_eyebrow">Execution modes</span>
+        <h2 data-i18n-html="cmp_h">Pick the trade-off. <span class="accent">Keep the code.</span></h2>
+        <p data-i18n="cmp_p">Every mode runs the same source file. Transparent about what each one needs.</p>
+      </div>
+
+      <div class="table-wrap reveal">
+        <table>
+          <thead>
+            <tr>
+              <th data-i18n="th_mode">Mode</th>
+              <th data-i18n="th_cmd">Command</th>
+              <th data-i18n="th_size">Size</th>
+              <th data-i18n="th_deps">Requires</th>
+              <th data-i18n="th_threads">task.spawn</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td data-i18n="m_vm">Zero-GCC VM</td>
+              <td><code>eftu app.eftu</code></td>
+              <td class="mono">1.3 MB</td>
+              <td data-i18n="d_libc">system libc / libm</td>
+              <td data-i18n="th_seq">deterministic sequential</td>
+            </tr>
+            <tr>
+              <td data-i18n="m_bundle">Bundle</td>
+              <td><code>eftu build --bundle</code></td>
+              <td class="mono">~615 KB</td>
+              <td data-i18n="d_libc">system libc / libm</td>
+              <td data-i18n="th_seq2">deterministic sequential</td>
+            </tr>
+            <tr class="hl">
+              <td data-i18n="m_elf">Pure ELF64</td>
+              <td><code>eftu build --native</code></td>
+              <td class="mono">~407 B</td>
+              <td data-i18n="d_none">nothing — fully static</td>
+              <td data-i18n="th_x64">Linux x86_64 machine code</td>
+            </tr>
+            <tr>
+              <td data-i18n="m_aot">AOT Native</td>
+              <td><code>eftu build --aot</code></td>
+              <td class="mono">~17 KB</td>
+              <td data-i18n="d_cc">libc + cc at build time</td>
+              <td data-i18n="th_par">real parallel pthreads</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- 44 STDLIB MODULES -->
+  <section id="stdlib" class="section">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="sec-label" data-i18n="std_eyebrow">Standard library</span>
+        <h2 data-i18n-html="std_h">44 modules. <span class="accent">Zero downloads.</span></h2>
+        <p data-i18n="std_p">Every EftuScript binary ships with a complete standard library. Filter by category to explore.</p>
+      </div>
+
+      <div class="filter-bar reveal" id="stdFilters"></div>
+      <div class="mod-grid reveal" id="stdGrid"></div>
+    </div>
+  </section>
+
+  <!-- DOWNLOAD -->
+  <section id="download" class="section section-alt">
+    <div class="wrap">
+      <div class="sec-head center reveal">
+        <span class="sec-label" data-i18n="dl_eyebrow">Download</span>
+        <h2 data-i18n-html="dl_h">Get EftuScript <span class="accent">1.1.0</span></h2>
+        <p data-i18n="dl_p">Install in seconds with the modern setup wizard or the portable archive.</p>
+      </div>
+
+      <div class="dl-grid reveal">
+        <div class="dl-card featured">
+          <div class="dl-head">
+            <span class="dl-ic"><i data-ic="windows" data-ic-size="24"></i></span>
+            <h3 data-i18n="dl_win_h">EftuScript for Windows</h3>
+          </div>
+          <p data-i18n-html="dl_win_p">Single-file graphical Setup Wizard in 7 languages. Installs the compiler, EftuIDE, PATH entry, shortcuts and <code>.eftu</code> file icons.</p>
+          <div class="dl-specs">
+            <span class="dl-spec">Windows 10 / 11</span>
+            <span class="dl-spec">x86_64</span>
+            <span class="dl-spec">4.9 MB .exe</span>
+          </div>
+          <a href="https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-Setup.exe" class="btn btn-primary btn-lg">
+            <i data-ic="download" data-ic-size="18"></i>
+            <span data-i18n="dl_win_btn">Download EftuScript-Setup.exe</span>
+          </a>
+        </div>
+
+        <div class="dl-card">
+          <div class="dl-head">
+            <span class="dl-ic"><i data-ic="linux" data-ic-size="26"></i></span>
+            <h3 data-i18n="dl_lin_h">EftuScript for Linux</h3>
+          </div>
+          <p data-i18n="dl_lin_p">Portable package with the CLI compiler, double-clickable EftuIDE and a one-command installer.</p>
+          <div class="dl-specs">
+            <span class="dl-spec">Ubuntu / Arch / Fedora</span>
+            <span class="dl-spec">x86_64</span>
+            <span class="dl-spec">577 KB .tar.gz</span>
+          </div>
+          <a href="https://github.com/whyefkan/EftuScript/releases/latest/download/EftuScript-1.1.0-linux-x86_64.tar.gz" class="btn btn-secondary btn-lg">
+            <i data-ic="download" data-ic-size="18"></i>
+            <span data-i18n="dl_lin_btn">Download .tar.gz</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- OPEN SOURCE & TRADEMARK LICENSE -->
+  <section id="license" class="section">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <span class="sec-label" data-i18n="lic_eyebrow">Open Source &amp; Brand Rights</span>
+        <h2 data-i18n-html="lic_h">Open to build with. <span class="accent">Protected in identity.</span></h2>
+        <p data-i18n="lic_p">EftuScript is proudly open-source so developers everywhere can learn, inspect, and build freely — while its brand, name, and official identity remain exclusively with its creator.</p>
+      </div>
+
+      <div class="license-grid reveal">
+        <div class="lic-card">
+          <h3><i data-ic="code" data-ic-size="20"></i><span data-i18n="lic1_h">Open Source Code (Apache-2.0)</span></h3>
+          <p data-i18n="lic1_p">The language and runtime source code are open for everyone to read, learn from, and use in personal or commercial software.</p>
+          <ul class="lic-list">
+            <li><i data-ic="checkCircle" data-ic-size="16"></i><span data-i18n="lic1_1">Free to use, study, and build applications with</span></li>
+            <li><i data-ic="checkCircle" data-ic-size="16"></i><span data-i18n="lic1_2">Transparent compiler, VM, and standard library</span></li>
+            <li><i data-ic="checkCircle" data-ic-size="16"></i><span data-i18n="lic1_3">Community bug reports and contributions welcome</span></li>
+          </ul>
+        </div>
+
+        <div class="lic-card brand-rights">
+          <h3><i data-ic="shield" data-ic-size="20"></i><span data-i18n="lic2_h">Brand, Name &amp; Commercial Rights</span></h3>
+          <p data-i18n="lic2_p">All trademark, official distribution, sponsorship, and advertising rights belong exclusively to Efkan Tunç.</p>
+          <ul class="lic-list">
+            <li><i data-ic="lock" data-ic-size="16"></i><span data-i18n="lic2_1">Creator &amp; Sole Owner: Efkan Tunç</span></li>
+            <li><i data-ic="lock" data-ic-size="16"></i><span data-i18n="lic2_2">The names "EftuScript", "EftuIDE", logo &amp; Eftu mascot are reserved</span></li>
+            <li><i data-ic="lock" data-ic-size="16"></i><span data-i18n="lic2_3">Official releases, partnerships &amp; advertising require permission</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <a class="brand" href="index.html" style="font-size:1rem;">
+        <img src="assets/logo.png" alt="EftuScript" style="width:26px;height:26px;border-radius:7px;" />
+        <span>EftuScript</span>
+      </a>
+      <div data-i18n="footer_copy">© 2026 EftuScript by Efkan. All rights reserved.</div>
+      <div class="footer-links">
+        <a href="#playground" data-i18n="nav_playground">Playground</a>
+        <a href="#ide" data-i18n="nav_ide">EftuIDE</a>
+        <a href="#download" data-i18n="nav_download">Download</a>
+        <a href="wiki.html" data-i18n="nav_wiki">Wiki</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="icons.js"></script>
+  <script src="lang/en.js"></script>
+  <script src="lang/tr.js"></script>
+  <script src="lang/other.js"></script>
+  <script src="app.js"></script>
+  <script>
+    const SNIPPETS = {
+      hello: {
+        cmd: "eftu hello.eftu", ms: "3 ms",
+        out: "Hello, Eftu!\nSum: 100 | Doubled: [20, 40, 60, 80]\nStep 1\nStep 2\nStep 3",
+        raw: `fn greet(name: str) -> str = "Hello, {name}!"\n\nnums = [10, 20, 30, 40]\ndoubled = nums.map { |x| x * 2 }\n\nprint(greet("Eftu"))\nprint("Sum: {nums.sum()} | Doubled: {doubled}")\n3.times { |i| print("Step {i + 1}") }`,
+        html: `<span class="tk-kw">fn</span> <span class="tk-fn">greet</span>(name: <span class="tk-ty">str</span>) -&gt; <span class="tk-ty">str</span> = <span class="tk-str">"Hello, {name}!"</span>
+
+nums = [<span class="tk-num">10</span>, <span class="tk-num">20</span>, <span class="tk-num">30</span>, <span class="tk-num">40</span>]
+doubled = nums.<span class="tk-fn">map</span> { |x| x * <span class="tk-num">2</span> }
+
+<span class="tk-fn">print</span>(<span class="tk-fn">greet</span>(<span class="tk-str">"Eftu"</span>))
+<span class="tk-fn">print</span>(<span class="tk-str">"Sum: {nums.sum()} | Doubled: {doubled}"</span>)
+<span class="tk-num">3</span>.<span class="tk-fn">times</span> { |i| <span class="tk-fn">print</span>(<span class="tk-str">"Step {i + 1}"</span>) }`
+      },
+      gui: {
+        cmd: "eftu desktop_app.eftu", ms: "11 ms",
+        out: "[gui] Frameless native window 640x420 (Win32 GDI / X11 FreeType)\n[gui] TrueType font cache ready (17 MB RSS)",
+        raw: `c = gui.canvas(640, 420)\nwin = gui.window("My Eftu App", 640, 420)\nth = ui.theme("dark")\n\nwhile gui.is_open(win) {\n    ev = gui.poll(win)\n    gui.clear(c, th.bg)\n    if ui.titlebar(c, win, ev, 640, "My Eftu App", th) { break }\n    gui.draw_text(c, 40, 96, "Hello Native GUI!", th.text, 24, 2)\n    gui.present(win, c)\n    time.sleep(8)\n}`,
+        html: `c = <span class="tk-mod">gui</span>.<span class="tk-fn">canvas</span>(<span class="tk-num">640</span>, <span class="tk-num">420</span>)
+win = <span class="tk-mod">gui</span>.<span class="tk-fn">window</span>(<span class="tk-str">"My Eftu App"</span>, <span class="tk-num">640</span>, <span class="tk-num">420</span>)
+th = <span class="tk-mod">ui</span>.<span class="tk-fn">theme</span>(<span class="tk-str">"dark"</span>)
+
+<span class="tk-kw">while</span> <span class="tk-mod">gui</span>.<span class="tk-fn">is_open</span>(win) {
+    ev = <span class="tk-mod">gui</span>.<span class="tk-fn">poll</span>(win)
+    <span class="tk-mod">gui</span>.<span class="tk-fn">clear</span>(c, th.bg)
+    <span class="tk-kw">if</span> <span class="tk-mod">ui</span>.<span class="tk-fn">titlebar</span>(c, win, ev, <span class="tk-num">640</span>, <span class="tk-str">"My Eftu App"</span>, th) { <span class="tk-kw">break</span> }
+    <span class="tk-mod">gui</span>.<span class="tk-fn">draw_text</span>(c, <span class="tk-num">40</span>, <span class="tk-num">96</span>, <span class="tk-str">"Hello Native GUI!"</span>, th.text, <span class="tk-num">24</span>, <span class="tk-num">2</span>)
+    <span class="tk-mod">gui</span>.<span class="tk-fn">present</span>(win, c)
+    <span class="tk-mod">time</span>.<span class="tk-fn">sleep</span>(<span class="tk-num">8</span>)
+}`
+      },
+      server: {
+        cmd: "eftu server.eftu", ms: "4 ms",
+        out: "[http] Listening on http://127.0.0.1:8080\nGET /api/users/42 → 200 OK {\"ok\":true,\"id\":\"42\"}",
+        raw: `fn handler(req) {\n    m = router.match("/api/users/:id", req.path)\n    if m.ok {\n        body = json.encode({"ok": true, "id": m.params.id})\n        return {"status": 200, "body": body}\n    }\n    return {"status": 200, "body": "<h1>EftuScript 1.1.0</h1>"}\n}\nhttp.serve(8080, handler)`,
+        html: `<span class="tk-kw">fn</span> <span class="tk-fn">handler</span>(req) {
+    m = <span class="tk-mod">router</span>.<span class="tk-fn">match</span>(<span class="tk-str">"/api/users/:id"</span>, req.path)
+    <span class="tk-kw">if</span> m.ok {
+        body = <span class="tk-mod">json</span>.<span class="tk-fn">encode</span>({<span class="tk-str">"ok"</span>: <span class="tk-num">true</span>, <span class="tk-str">"id"</span>: m.params.id})
+        <span class="tk-kw">return</span> {<span class="tk-str">"status"</span>: <span class="tk-num">200</span>, <span class="tk-str">"body"</span>: body}
+    }
+    <span class="tk-kw">return</span> {<span class="tk-str">"status"</span>: <span class="tk-num">200</span>, <span class="tk-str">"body"</span>: <span class="tk-str">"&lt;h1&gt;EftuScript 1.1.0&lt;/h1&gt;"</span>}
+}
+<span class="tk-mod">http</span>.<span class="tk-fn">serve</span>(<span class="tk-num">8080</span>, handler)`
+      },
+      native: {
+        cmd: "eftu build --native fib_elf64.eftu ./fib && ./fib", ms: "0.4 ms",
+        out: "[elf64] Emitted 512-byte static x86_64 binary (0% C / 0% GCC / 0% libc)\n55",
+        raw: `# Direct x86_64 ELF64 machine code — 0% C, 0% GCC, 0% libc\nfn fib(n: int) -> int {\n    if n <= 1 { return n }\n    return fib(n - 1) + fib(n - 2)\n}\nprint(fib(10))`,
+        html: `<span class="tk-cmt"># Direct x86_64 ELF64 machine code — 0% C, 0% GCC, 0% libc</span>
+<span class="tk-kw">fn</span> <span class="tk-fn">fib</span>(n: <span class="tk-ty">int</span>) -&gt; <span class="tk-ty">int</span> {
+    <span class="tk-kw">if</span> n &lt;= <span class="tk-num">1</span> { <span class="tk-kw">return</span> n }
+    <span class="tk-kw">return</span> <span class="tk-fn">fib</span>(n - <span class="tk-num">1</span>) + <span class="tk-fn">fib</span>(n - <span class="tk-num">2</span>)
+}
+<span class="tk-fn">print</span>(<span class="tk-fn">fib</span>(<span class="tk-num">10</span>))`
+      }
+    };
+
+    let curTab = "hello";
+    const pgCode = document.getElementById("pgCode");
+    const pgNums = document.getElementById("pgNums");
+    const pgOut = document.getElementById("pgOut");
+
+    function runCode() {
+      const s = SNIPPETS[curTab];
+      pgOut.innerHTML = `<span class="p">$</span> ${s.cmd}\n<span class="dim">running…</span>`;
+      setTimeout(() => {
+        pgOut.innerHTML = `<span class="p">$</span> ${s.cmd}\n${s.out}\n\n<span class="ok">✓ exit 0</span> <span class="dim">(${s.ms})</span>`;
+      }, 200);
+    }
+    function setTab(k) {
+      curTab = k;
+      const s = SNIPPETS[k];
+      pgCode.innerHTML = s.html;
+      pgNums.innerHTML = Array.from({ length: s.raw.split("\n").length }, (_, i) => i + 1).join("<br>");
+      document.querySelectorAll(".pg-tab").forEach(b => b.classList.toggle("active", b.dataset.tab === k));
+      runCode();
+    }
+    document.querySelectorAll(".pg-tab").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+    document.getElementById("pgRun").addEventListener("click", runCode);
+    document.getElementById("pgCopy").addEventListener("click", () => {
+      navigator.clipboard?.writeText(SNIPPETS[curTab].raw);
+      showToast(eftuT("copied"));
+    });
+
+    // IDE shot switcher
+    const ideShot = document.getElementById("ideShot");
+    document.querySelectorAll("[data-ide-shot]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        ideShot.dataset.manual = "1";
+        ideShot.classList.toggle("is-dark", btn.dataset.ideShot === "dark");
+        document.querySelectorAll("[data-ide-shot]").forEach(b => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    // 44 modules
+    const MODS = [
+      ["fs", "sys", 0, "read, write, append, exists, mkdir, list, size"],
+      ["path", "sys", 0, "join, base, dir, ext"],
+      ["os", "sys", 0, "pid, cwd, chdir, cpus, exe_dir, extract_payload"],
+      ["sys", "sys", 0, "args, os, arch, env, input, exec, exit"],
+      ["env", "sys", 0, "get, set, has"],
+      ["proc", "sys", 0, "run(cmd) → {ok, code, out}"],
+      ["time", "sys", 0, "ms, now, sleep, format"],
+      ["gc", "sys", 0, "collect, stats"],
+      ["gui", "ui", 0, "canvas, window, poll, draw_text, dialogs, clip"],
+      ["ui", "ui", 1, "theme, titlebar, button, input, panel"],
+      ["term", "ui", 0, "clear, move, hr, box, size, read_key"],
+      ["cli", "ui", 0, "color, progress"],
+      ["http", "net", 0, "get, post, download, serve"],
+      ["tcp", "net", 0, "listen, accept, connect, send, recv"],
+      ["net", "net", 0, "hostname, resolve, port_open"],
+      ["router", "net", 1, "match(pattern, path) → {ok, params}"],
+      ["url", "net", 0, "encode, decode"],
+      ["query", "net", 1, "parse, encode"],
+      ["json", "data", 0, "encode, decode"],
+      ["csv", "data", 0, "parse"],
+      ["toml", "data", 1, "parse"],
+      ["ini", "data", 1, "parse, stringify"],
+      ["db", "data", 0, "open, insert, select, delete, count"],
+      ["kv", "data", 0, "open, set, get, del, keys"],
+      ["crypto", "sec", 0, "hash, sha256, hmac_sha256 (0% OpenSSL)"],
+      ["rand", "sec", 0, "int, float, bytes, hex, choice"],
+      ["uuid", "sec", 0, "v4"],
+      ["base64", "sec", 0, "encode, decode"],
+      ["hex", "sec", 0, "encode, decode"],
+      ["task", "conc", 0, "spawn, wait_all (pthreads in AOT)"],
+      ["sync", "conc", 0, "lock, unlock"],
+      ["cache", "conc", 0, "set(k, v, ttl), get, has, del"],
+      ["queue", "conc", 0, "push, pop, len, clear"],
+      ["re", "text", 0, "match, find"],
+      ["text", "text", 0, "lines, words, pad"],
+      ["fmt", "text", 0, "num, bytes, pad_left, pad_right"],
+      ["tmpl", "text", 1, "render(template, map)"],
+      ["diff", "text", 1, "lines, changed"],
+      ["table", "tools", 1, "render(headers, rows)"],
+      ["math", "tools", 0, "abs, min, max, clamp, sqrt, pow"],
+      ["stats", "tools", 1, "mean, median, min, max, sum"],
+      ["valid", "tools", 1, "email, url, int_str, uuid, ip"],
+      ["args", "tools", 1, "parse(argv) → {flags, pos}"],
+      ["log", "tools", 0, "info, warn, error"]
+    ];
+    const CATS = [
+      ["all", "cat_all"], ["sys", "cat_sys"], ["ui", "cat_ui"], ["net", "cat_net"],
+      ["data", "cat_data"], ["sec", "cat_sec"], ["conc", "cat_conc"], ["text", "cat_text"], ["tools", "cat_tools"]
+    ];
+    let cat = "all";
+    function renderMods() {
+      const f = document.getElementById("stdFilters");
+      const g = document.getElementById("stdGrid");
+      f.innerHTML = CATS.map(([id, key]) =>
+        `<button type="button" class="chip-btn${cat === id ? " active" : ""}" data-c="${id}">${eftuT(key)}</button>`
+      ).join("");
+      f.querySelectorAll("button").forEach(b => b.addEventListener("click", () => { cat = b.dataset.c; renderMods(); }));
+      g.innerHTML = MODS.filter(m => cat === "all" || m[1] === cat).map(([n, , pure, fns]) =>
+        `<a href="wiki.html#stdlib" class="mod-item"><div class="mod-item-h"><b>${n}</b>${pure ? `<span class="pure">${eftuT("pure_badge")}</span>` : ""}</div><span>${fns}</span></a>`
+      ).join("");
+    }
+    document.addEventListener("DOMContentLoaded", () => { setTab("hello"); renderMods(); });
+    window.addEventListener("eftu:lang", renderMods);
+  </script>
+</body>
+</html>

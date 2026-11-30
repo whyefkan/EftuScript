@@ -1,0 +1,17 @@
+# EftuScript Demo
+
+const LANG = "EftuScript"
+print("Welcome to", LANG + "!")
+
+# Ruby kadar kısa tekrar
+3.times { |i| print("Tick", i + 1) }
+
+# Tek satır tip güvenli fonksiyon
+fn square(n: int) -> int = n * n
+
+nums = [1, 2, 3, 4]
+squares = nums.map { |x| square(x) }
+print("Squares:", squares)
+
+
+

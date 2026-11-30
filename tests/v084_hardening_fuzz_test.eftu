@@ -1,0 +1,32 @@
+# EftuScript v0.8.4 — Security Hardening, Strict JSON & Type-Safety Fuzz Test (0 SIGSEGV!)
+
+caught = 0
+# 1. Strict JSON parser (formerly accepted broken JSON or hung!)
+try { json.decode("") } catch e { caught += 1 }
+try { json.decode("   ") } catch e { caught += 1 }
+try { json.decode('{') } catch e { caught += 1 }
+try { json.decode('[') } catch e { caught += 1 }
+try { json.decode('{"a":}') } catch e { caught += 1 }
+try { json.decode('{"a" 1}') } catch e { caught += 1 }
+try { json.decode('"unterminated') } catch e { caught += 1 }
+try { json.decode('[1, 2') } catch e { caught += 1 }
+
+# 2. Formerly SIGSEGV type mismatches -> now clean catchable errors!
+try { csv.parse(123) } catch e { caught += 1 }
+try { base64.encode(123) } catch e { caught += 1 }
+try { base64.decode(123) } catch e { caught += 1 }
+try { crypto.hash(123) } catch e { caught += 1 }
+try { path.base(123) } catch e { caught += 1 }
+try { path.dir(123) } catch e { caught += 1 }
+try { path.ext(123) } catch e { caught += 1 }
+try { path.join(123, "a") } catch e { caught += 1 }
+try { fs.exists(123) } catch e { caught += 1 }
+try { fs.size(123) } catch e { caught += 1 }
+try { sys.env(123) } catch e { caught += 1 }
+try { sys.exec(123) } catch e { caught += 1 }
+try { cli.color(123, "red") } catch e { caught += 1 }
+try { db.open(123) } catch e { caught += 1 }
+try { re.match("[unclosed", "abc") } catch e { caught += 1 }
+
+assert(caught == 23, "all 23 hardening checks must throw catchable errors")
+print("v0.8.4 HARDENING & FUZZ TEST (23/23 ZERO-CRASH) PASSED!")

@@ -1,0 +1,89 @@
+# EftuScript v1.0.7 GUI Windowing, Alpha Blend & Deep Memory Safety Stress Test (VM + AOT)
+
+# 1. Verify clean initial GUI memory state
+st0 = gui.mem_stats()
+assert(st0.canvases == 0 and st0.bytes == 0 and st0.windows == 0, "initial gui mem_stats zero")
+
+# 2. Alpha blending accuracy & OOB clipping stress
+c = gui.canvas(100, 100)
+st1 = gui.mem_stats()
+assert(st1.canvases == 1 and st1.bytes == 100 * 100 * 4, "canvas mem_stats exact bytes")
+gui.clear(c, 0x000000)
+# 50% alpha white (128) over black -> ~0x808080
+gui.rect_alpha(c, 10, 10, 20, 20, 0xFFFFFF, 128)
+px = gui.get_pixel(c, 15, 15)
+r = (px >> 16) & 255
+assert(r >= 126 and r <= 129, "gui.rect_alpha 50% blend")
+# Heavy out-of-bounds drawing must never crash or corrupt memory
+gui.rect(c, -500, -500, 2000, 2000, 0x112233)
+gui.round_rect(c, -20, -20, 150, 150, 20, 0x223344)
+gui.rect_alpha(c, -10, -10, 200, 200, 0xFFFFFF, 64)
+gui.circle(c, -5, -5, 30, 0xFF0000)
+gui.line(c, -50, -50, 200, 200, 0x00FF00)
+gui.text(c, -10, 95, "CLIP_TEST_123", 0xFFFFFF, 2)
+assert(gui.free(c) == true, "first free ok")
+assert(gui.free(c) == false, "double-free safely ignored")
+
+# 3. 100x GUI Canvas alloc/draw/free leak stress test -> MUST end at 0 bytes!
+for i in 0..<100 {
+    cid = gui.canvas(160, 120)
+    gui.clear(cid, 0x0F172A)
+    gui.round_rect(cid, 10, 10, 140, 40, 8, 0x2563EB)
+    gui.rect_alpha(cid, 12, 52, 136, 12, 0x000000, 90)
+    gui.text(cid, 20, 22, "FRAME {i}", 0xFFFFFF, 2)
+    assert(gui.free(cid) == true, "loop canvas free")
+}
+st2 = gui.mem_stats()
+assert(st2.canvases == 0 and st2.bytes == 0, "0 bytes leaked after 100 GUI canvas cycles")
+
+# 4. Invalid canvas / window handle guards
+bad_sz = false
+try { gui.canvas(0, 100) } catch e { bad_sz = true }
+assert(bad_sz, "zero-size canvas rejected")
+bad_big = false
+try { gui.canvas(99999, 10) } catch e { bad_big = true }
+assert(bad_big, "oversized canvas rejected")
+assert(gui.free(-1) == false and gui.close(-1) == false, "invalid handle free/close safe")
+assert(gui.is_open(-1) == false and gui.poll(-1).open == false, "invalid window poll safe")
+
+# 5. Real Native Window Lifecycle Test (when DISPLAY is present, opens/presents/polls/closes cleanly!)
+if env.get("DISPLAY", "") != "" and env.get("EFTU_HEADLESS", "") != "1" {
+    w = gui.window("EftuScript v1.0.7 Test", 160, 90)
+    if w >= 0 {
+        assert(gui.is_open(w) == true, "window open")
+        wc = gui.canvas(160, 90)
+        for f in 0..<3 {
+            gui.clear(wc, 0x1E293B)
+            gui.round_rect(wc, 16, 16, 128, 58, 10, 0x3B82F6)
+            gui.text(wc, 34, 38, "EFTU OK", 0xFFFFFF, 2)
+            assert(gui.present(w, wc) == true, "window present frame")
+            ev = gui.poll(w)
+            assert(typeof(ev.mx) == "int" and typeof(ev.my) == "int", "poll event map")
+        }
+        assert(gui.free(wc) == true, "window canvas free")
+        assert(gui.close(w) == true, "window close")
+        assert(gui.is_open(w) == false, "window closed")
+    }
+}
+st3 = gui.mem_stats()
+assert(st3.canvases == 0 and st3.bytes == 0 and st3.windows == 0, "final GUI mem_stats completely clean")
+
+# 6. Normal Code Deep Memory Stress (closures + map churn + join + flatten + GC)
+fn make_counter(k) {
+    n = k
+    return fn(d) { n += d; return n }
+}
+cnt = make_counter(0)
+churn = {}
+for i in 0..<3000 {
+    key = "item_{i}"
+    churn[key] = [i, i + 1]
+    churn.delete(key)
+    if i % 100 == 0 { cnt(1) }
+}
+assert(cnt(0) == 30 and len(churn) == 0, "core churn + closure intact")
+gc.collect()
+gstats = gc.stats()
+assert(gstats.cycles >= 1, "gc ran cleanly")
+
+print("ALL v1.0.7 GUI windowing + memory stress tests PASSED!")

@@ -1,0 +1,87 @@
+# EftuScript v0.7.1 — Safety Fixes & 23-Module Stdlib Lightweight Test (<50ms)
+
+# 1. Safety Fix Tests (formerly SIGSEGV / infinite loop -> now clean catchable errors)
+caught = 0
+try {
+    m = {"a": 1}
+    m[123] = 5
+} catch e {
+    caught += 1
+}
+try {
+    arr = [1, 2, 3]
+    x = arr["not_an_int"]
+} catch e {
+    caught += 1
+}
+try {
+    fs.read(12345)
+} catch e {
+    caught += 1
+}
+try {
+    json.decode("[abc]")
+} catch e {
+    caught += 1
+}
+try {
+    json.decode(nil)
+} catch e {
+    caught += 1
+}
+try {
+    s = "hello"
+    s.contains(123)
+} catch e {
+    caught += 1
+}
+assert(caught == 6, "all 6 safety checks must throw catchable errors")
+
+# 2. proc module (stdout capture for CLI/AI tools like git, ls, grep)
+res = proc.run("echo eftu_proc_ok")
+assert(res.ok == true, "proc.run ok")
+assert(res.code == 0, "proc.run exit code")
+assert(res.out.trim() == "eftu_proc_ok", "proc.run stdout")
+
+# 3. url module
+enc = url.encode("hello world & ai=1")
+assert(enc == "hello%20world%20%26%20ai%3D1", "url.encode")
+assert(url.decode(enc) == "hello world & ai=1", "url.decode")
+
+# 4. hex module
+hx = hex.encode("Eftu")
+assert(hx == "45667475", "hex.encode")
+assert(hex.decode(hx) == "Eftu", "hex.decode")
+
+# 5. uuid module
+u1 = uuid.v4()
+u2 = uuid.v4()
+assert(u1.len == 36, "uuid v4 length")
+assert(u1[14] == "4", "uuid v4 version digit")
+assert(u1 != u2, "uuid uniqueness")
+
+# 6. re module (POSIX extended regex)
+assert(re.match("^[a-z]+-[0-9]+$", "eftu-071") == true, "re.match true")
+assert(re.match("^[0-9]+$", "eftu") == false, "re.match false")
+found = re.find("[0-9]+\\.[0-9]+\\.[0-9]+", "EftuScript v0.7.1 release")
+assert(found == "0.7.1", "re.find version")
+
+# 7. env module
+env.set("EFTU_V071_TEST", "active_ok")
+assert(env.has("EFTU_V071_TEST") == true, "env.has true")
+assert(env.get("EFTU_V071_TEST") == "active_ok", "env.get")
+assert(env.get("EFTU_NON_EXISTENT_KEY_999", "fallback") == "fallback", "env.get default")
+
+# 8. text module
+lines = text.lines("one\ntwo\nthree")
+assert(len(lines) == 3, "text.lines len")
+assert(lines[1] == "two", "text.lines item")
+words = text.words("  fast   safe   friendly  ")
+assert(len(words) == 3, "text.words len")
+assert(words[2] == "friendly", "text.words item")
+assert(text.pad("hi", 5) == "hi   ", "text.pad")
+
+# 9. term module (smoke test, non-destructive)
+term.hr(10)
+
+print("v0.7.1 SAFETY & 23-MODULE STDLIB TEST PASSED!")

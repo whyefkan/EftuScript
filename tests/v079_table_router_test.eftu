@@ -1,0 +1,16 @@
+# EftuScript v0.7.9 — 100% Pure EftuScript table & router Modules Test (42 Built-in Modules!)
+
+# 1. table module (41st module, 100% EftuScript!)
+tbl = table.render(["Name", "Role"], [["Efkan", "Creator"], ["Eftu", "Lang"]])
+assert(tbl.contains("| Name  | Role    |"), "table header aligned")
+assert(tbl.contains("| Efkan | Creator |"), "table row 1")
+assert(tbl.contains("| Eftu  | Lang    |"), "table row 2")
+
+# 2. router module (42nd module, 100% EftuScript!)
+m1 = router.match("/api/users/:id/posts/:pid", "/api/users/42/posts/99")
+assert(m1.ok == true, "router match ok")
+assert(m1.params.id == "42" and m1.params.pid == "99", "router params")
+m2 = router.match("/api/users/:id", "/api/items/42")
+assert(m2.ok == false, "router mismatch")
+
+print("v0.7.9 100% PURE EFTUSCRIPT (TABLE + ROUTER, 42 MODULES) PASSED!")

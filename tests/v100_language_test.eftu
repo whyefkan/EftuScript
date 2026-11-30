@@ -1,0 +1,120 @@
+# EftuScript v1.0.0 — Full Language Maturity & Real Mark-and-Sweep GC Test
+
+# 1. Struct + impl methods
+struct Vec2 {
+    x: int
+    y: int
+}
+
+impl Vec2 {
+    fn mag2(self) -> int {
+        return self.x * self.x + self.y * self.y
+    }
+    fn scale(self, k: int = 2) {
+        return Vec2(self.x * k, self.y * k)
+    }
+}
+
+v = Vec2(3, 4)
+assert(v.mag2() == 25, "impl method mag2")
+v2 = v.scale()
+assert(v2.x == 6 and v2.y == 8, "impl method default param")
+v3 = v.scale(3)
+assert(v3.x == 9 and v3.y == 12, "impl method explicit param")
+
+# 2. First-class closures / lambdas with lexical capture
+fn make_adder(base: int) {
+    return |x| x + base
+}
+
+add10 = make_adder(10)
+add99 = make_adder(99)
+assert(add10(5) == 15, "closure capture 10")
+assert(add99(1) == 100, "closure capture 99")
+
+mul2 = fn(n) { return n * 2 }
+assert(mul2(21) == 42, "fn() lambda")
+
+fn apply_twice(f, val: int) -> int {
+    return f(f(val))
+}
+assert(apply_twice(add10, 5) == 25, "higher-order closure")
+
+fn triple(x: int) -> int = x * 3
+assert(apply_twice(triple, 2) == 18, "named fn as first-class value")
+
+# 3. Match expression & statement (single, multi-pattern, wildcard)
+fn classify(n: int) -> str {
+    return match n {
+        0 => "zero",
+        1, 2, 3 => "small",
+        _ => "big"
+    }
+}
+assert(classify(0) == "zero", "match 0")
+assert(classify(2) == "small", "match multi")
+assert(classify(99) == "big", "match wildcard")
+
+mres = 0
+match 20 {
+    10 => { mres = 1 }
+    20, 30 => { mres = 2 }
+    _ => { mres = 3 }
+}
+assert(mres == 2, "match statement")
+
+# 4. Default parameters
+fn connect(host: str, port: int = 8080, tls: bool = true) -> str {
+    return host + ":" + str(port) + ":" + str(tls)
+}
+assert(connect("localhost") == "localhost:8080:true", "default params 1")
+assert(connect("api.dev", 443) == "api.dev:443:true", "default params 2")
+assert(connect("local", 80, false) == "local:80:false", "default params 3")
+
+# 5. Destructuring assignment & for k, v in map / list
+a, b, c = [10, 20, 30]
+assert(a == 10 and b == 20 and c == 30, "destructuring list")
+
+scores = {"ali": 10, "veli": 25, "can": 15}
+total = 0
+kcount = 0
+for k, val in scores {
+    total += val
+    kcount += 1
+}
+assert(total == 50 and kcount == 3, "for k, v in map")
+
+isum = 0
+for idx, elem in [5, 10, 15] {
+    isum += idx * elem
+}
+assert(isum == 40, "for idx, elem in list")
+
+# 6. Newline else & multi-line triple-quoted strings
+flag = false
+r = ""
+if flag {
+    r = "yes"
+}
+else {
+    r = "no"
+}
+assert(r == "no", "newline else")
+
+ml = """line1
+line2"""
+assert(ml == "line1\nline2", "triple-quoted string")
+
+# 7. Real Mark-and-Sweep GC verification (frees dead temporary objects!)
+g0 = gc.stats()
+i = 0
+while i < 15000 {
+    tmp = {"idx": i, "arr": [i, i + 1]}
+    i += 1
+}
+gc.collect()
+g1 = gc.stats()
+assert(g1.cycles > g0.cycles, "gc cycles incremented")
+assert(g1.freed > g0.freed, "gc actually freed dead heap objects")
+
+print("ALL v1.0.0 LANGUAGE + REAL GC TESTS PASSED! (freed=" + str(g1.freed) + ")")

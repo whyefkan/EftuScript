@@ -1,0 +1,30 @@
+# EftuScript 0.3.0 Native Feature Verification (Lightweight & Fast)
+
+# 1. Struct
+struct User {
+    name: str
+    score: int
+}
+u = User("Efkan", 100)
+assert(u._type == "User" and u.name == "Efkan" and u.score == 100, "struct failed")
+
+# 2. String Interpolation + String Methods
+msg = "Hello {u.name}, score={u.score + 5}!"
+assert(msg == "Hello Efkan, score=105!", "interpolation failed")
+assert("  eftu  ".trim().upper() == "EFTU", "trim/upper failed")
+assert("EftuScript".starts_with("Eftu") and "EftuScript".ends_with("Script"), "starts/ends_with failed")
+
+# 3. List map / filter / pop / contains
+nums = [1, 2, 3, 4]
+doubled = nums.map { |x| x * 2 }
+big = doubled.filter { |x| x > 4 }
+assert(big.join(",") == "6,8", "map/filter failed")
+assert(big.contains(6) and not big.contains(2), "list.contains failed")
+assert(big.pop() == 8 and len(big) == 1, "list.pop failed")
+
+# 4. GC collect & stats
+gc.collect()
+st = gc.stats()
+assert(st.cycles >= 1, "gc.collect failed")
+
+print("All native v0.3.0 feature assertions passed!")

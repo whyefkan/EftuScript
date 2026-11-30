@@ -1,0 +1,30 @@
+# EftuScript v0.8.1 — Audit & Regression Fixes Test (VM + Bundle + AOT parity)
+
+# 1. sys.arch()
+arch = sys.arch()
+assert(arch == "x86_64" or arch == "arm64" or arch == "unknown", "sys.arch")
+
+# 2. math.clamp() & float math.abs/min/max
+assert(math.clamp(120, 0, 100) == 100, "math.clamp hi")
+assert(math.clamp(-5, 0, 100) == 0, "math.clamp lo")
+assert(math.clamp(42, 0, 100) == 42, "math.clamp mid")
+assert(math.abs(-3.5) == 3.5, "math.abs float")
+assert(math.min(2.5, 1.5) == 1.5 and math.max(2.5, 1.5) == 2.5, "math.min/max float")
+
+# 3. gc.stats() full fields (allocs, cycles, alloc_kb, num_gc)
+gc.collect()
+st = gc.stats()
+assert(st.cycles >= 1 and st.num_gc >= 1, "gc.stats cycles & num_gc")
+assert(st.alloc_kb >= 0, "gc.stats alloc_kb")
+
+# 4. task.spawn & task.wait_all parity (works in VM, Bundle & AOT!)
+done_count = 0
+fn bg_step() {
+    done_count += 1
+}
+task.spawn(bg_step)
+task.spawn(bg_step)
+task.wait_all()
+assert(done_count == 2, "task.spawn + wait_all")
+
+print("v0.8.1 AUDIT & PARITY FIXES PASSED!")

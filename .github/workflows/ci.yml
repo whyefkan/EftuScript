@@ -1,0 +1,53 @@
+name: EftuScript CI (Linux + Windows Installers)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  linux-x86_64:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Self-compile compiler (2-stage bootstrap, 0% Go)
+        run: ./scripts/rebuild.sh
+
+      - name: Run full verification suite (VM + AOT + Pure ELF64 + Stress)
+        run: ./scripts/verify.sh
+
+      - name: Package closed-source Linux release + double-clickable EftuIDE (0% src/)
+        run: |
+          ./scripts/package-release.sh
+          test ! -d dist/eftuscript-1.1.0-linux-x86_64/src
+
+      - name: Upload Linux release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EftuScript-Linux-x86_64
+          path: dist/EftuScript-*-linux-x86_64.tar.gz
+
+  windows-x86_64:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install MinGW-w64 cross-compiler
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 zip
+
+      - name: Build Windows x86_64 Installer (eftu.exe + EftuIDE.exe + Install-EftuScript.bat)
+        run: |
+          ./scripts/rebuild.sh
+          chmod +x ./scripts/package-windows.sh
+          ./scripts/package-windows.sh
+
+      - name: Upload Windows x86_64 Installer ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: EftuScript-Windows-x64-Installer
+          path: dist/EftuScript-*-Windows-x64.zip

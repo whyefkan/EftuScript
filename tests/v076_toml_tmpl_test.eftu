@@ -1,0 +1,15 @@
+# EftuScript v0.7.6 — 100% Pure EftuScript toml & tmpl Modules Test (0 lines of C!)
+
+# 1. toml module (35th module, 100% EftuScript!)
+t_src = "# eftu.toml\n[package]\nname = \"myapp\"\nversion = \"0.7.6\"\nport = 8080\npi = 3.14\ndebug = true\n"
+t = toml.parse(t_src)
+assert(t.package.name == "myapp", "toml str")
+assert(t.package.port == 8080, "toml int")
+assert(t.package.pi == 3.14, "toml float")
+assert(t.package.debug == true, "toml bool")
+
+# 2. tmpl module (36th module, 100% EftuScript!)
+rendered = tmpl.render('Hello {{name}}, welcome to {{lang}} {{ver}}!', {"name": "Efkan", "lang": "EftuScript", "ver": "0.7.6"})
+assert(rendered == "Hello Efkan, welcome to EftuScript 0.7.6!", "tmpl.render")
+
+print("v0.7.6 100% PURE EFTUSCRIPT (TOML + TMPL, 36 MODULES) PASSED!")

@@ -1,0 +1,1481 @@
+# EftuIDE — Pro Minimal Code Editor for EftuScript v1.1.0
+# Frameless custom window + Separate centered Settings window + 7 Languages
+# Crisp vector icon pack + Scrollable tabs (< / >) + Scrollable Output + Copy Output (OS Clipboard)
+# Smart Workspace (loads folder .eftu files or opens clean & empty) + Crash-proof runner
+# 100% EftuScript — 0% third-party dependencies!
+
+F_UI   = 0
+F_MONO = 1
+F_BOLD = 2
+
+# === 7-Language Localization Table (en, tr, de, fr, es, ru, pt) ===
+fn make_i18n(lang) {
+    if lang == "tr" {
+        return {
+            "new": "Yeni", "open": "Aç", "save": "Kaydet", "save_as": "Farklı Kaydet",
+            "undo": "Geri Al", "run": "Çalıştır", "stop": "Durdur", "stopped": "Durduruldu", "running": "Çalışıyor...", "settings": "Ayarlar",
+            "files": "DOSYALAR", "no_files": "Klasörde .eftu yok",
+            "output": "ÇIKTI", "copy": "Kopyala", "clear": "Temizle",
+            "ready": "Hazır", "cleared": "Temizlendi", "copied": "Panoya kopyalandı",
+            "saved": "Kaydedildi: ", "opened": "Açıldı: ", "unreadable": "Okunamadı: ",
+            "ran_ok": "Çalıştırıldı", "ran_err": "Hata", "no_output": "(çıktı yok)",
+            "undone": "Geri alındı", "no_undo": "Geri alınacak yok",
+            "theme_lbl": "Tema", "dark": "Karanlık", "light": "Açık",
+            "ln": "Satır ", "col": ", Sütun ", "f5_run": "F5: Çalıştır",
+            "empty_t": "Açık dosya yok", "empty_sub": "Başlamak için yeni dosya oluştur veya mevcut bir .eftu dosyası aç.",
+            "new_file": "Yeni Dosya", "open_file": "Dosya Aç",
+            "find_ph": "Ara (Enter: sonraki)...", "find_none": "Yok",
+            "set_title": "EftuIDE Ayarlar", "set_lang": "Dil (7 Dil)", "set_theme": "Tema",
+            "set_font": "Yazı Boyutu", "set_tab": "Tab Genişliği", "set_auto": "Çalıştırırken Kaydet",
+            "on": "Açık", "off": "Kapalı", "close": "Kapat",
+            "dlg_open": "EftuScript Dosyasi Ac", "dlg_save": "Farkli Kaydet"
+        }
+    }
+    if lang == "de" {
+        return {
+            "new": "Neu", "open": "Öffnen", "save": "Speichern", "save_as": "Speichern unter",
+            "undo": "Zurück", "run": "Starten", "stop": "Stopp", "stopped": "Gestoppt", "running": "Läuft...", "settings": "Optionen",
+            "files": "EXPLORER", "no_files": "Keine .eftu-Dateien",
+            "output": "AUSGABE", "copy": "Kopieren", "clear": "Leeren",
+            "ready": "Bereit", "cleared": "Geleert", "copied": "Kopiert",
+            "saved": "Gespeichert: ", "opened": "Geöffnet: ", "unreadable": "Fehler: ",
+            "ran_ok": "Fertig", "ran_err": "Fehler", "no_output": "(keine Ausgabe)",
+            "undone": "Rückgängig", "no_undo": "Nichts rückgängig",
+            "theme_lbl": "Thema", "dark": "Dunkel", "light": "Hell",
+            "ln": "Z ", "col": ", Sp ", "f5_run": "F5: Start",
+            "empty_t": "Keine Datei offen", "empty_sub": "Erstelle eine neue Datei oder öffne eine vorhandene .eftu-Datei.",
+            "new_file": "Neue Datei", "open_file": "Datei öffnen",
+            "find_ph": "Suchen (Enter)...", "find_none": "Nichts",
+            "set_title": "EftuIDE Einstellungen", "set_lang": "Sprache", "set_theme": "Thema",
+            "set_font": "Schriftgröße", "set_tab": "Tab-Breite", "set_auto": "Auto-Speichern",
+            "on": "EIN", "off": "AUS", "close": "Schließen",
+            "dlg_open": "EftuScript Datei oeffnen", "dlg_save": "Speichern unter"
+        }
+    }
+    if lang == "fr" {
+        return {
+            "new": "Nouveau", "open": "Ouvrir", "save": "Enreg.", "save_as": "Enreg. sous",
+            "undo": "Annuler", "run": "Exécuter", "stop": "Arrêter", "stopped": "Arrêté", "running": "En cours...", "settings": "Paramètres",
+            "files": "FICHIERS", "no_files": "Aucun .eftu",
+            "output": "SORTIE", "copy": "Copier", "clear": "Effacer",
+            "ready": "Prêt", "cleared": "Effacé", "copied": "Copié",
+            "saved": "Enregistré: ", "opened": "Ouvert: ", "unreadable": "Erreur: ",
+            "ran_ok": "Terminé", "ran_err": "Erreur", "no_output": "(aucune sortie)",
+            "undone": "Annulé", "no_undo": "Rien à annuler",
+            "theme_lbl": "Thème", "dark": "Sombre", "light": "Clair",
+            "ln": "Lg ", "col": ", Col ", "f5_run": "F5: Exécuter",
+            "empty_t": "Aucun fichier ouvert", "empty_sub": "Créez un nouveau fichier ou ouvrez un fichier .eftu existant.",
+            "new_file": "Nouveau", "open_file": "Ouvrir",
+            "find_ph": "Rechercher...", "find_none": "Aucun",
+            "set_title": "Paramètres EftuIDE", "set_lang": "Langue", "set_theme": "Thème",
+            "set_font": "Taille police", "set_tab": "Tabulation", "set_auto": "Sauvegarde auto",
+            "on": "OUI", "off": "NON", "close": "Fermer",
+            "dlg_open": "Ouvrir fichier EftuScript", "dlg_save": "Enregistrer sous"
+        }
+    }
+    if lang == "es" {
+        return {
+            "new": "Nuevo", "open": "Abrir", "save": "Guardar", "save_as": "Guardar como",
+            "undo": "Deshacer", "run": "Ejecutar", "stop": "Detener", "stopped": "Detenido", "running": "Ejecutando...", "settings": "Ajustes",
+            "files": "ARCHIVOS", "no_files": "Sin archivos .eftu",
+            "output": "SALIDA", "copy": "Copiar", "clear": "Limpiar",
+            "ready": "Listo", "cleared": "Limpiado", "copied": "Copiado",
+            "saved": "Guardado: ", "opened": "Abierto: ", "unreadable": "Error: ",
+            "ran_ok": "Finalizado", "ran_err": "Error", "no_output": "(sin salida)",
+            "undone": "Deshecho", "no_undo": "Nada que deshacer",
+            "theme_lbl": "Tema", "dark": "Oscuro", "light": "Claro",
+            "ln": "Lín ", "col": ", Col ", "f5_run": "F5: Ejecutar",
+            "empty_t": "Sin archivo abierto", "empty_sub": "Crea un nuevo archivo o abre un archivo .eftu para empezar.",
+            "new_file": "Nuevo Archivo", "open_file": "Abrir Archivo",
+            "find_ph": "Buscar (Enter)...", "find_none": "Nada",
+            "set_title": "Ajustes de EftuIDE", "set_lang": "Idioma", "set_theme": "Tema",
+            "set_font": "Tamaño fuente", "set_tab": "Espacios Tab", "set_auto": "Autoguardar",
+            "on": "SÍ", "off": "NO", "close": "Cerrar",
+            "dlg_open": "Abrir archivo EftuScript", "dlg_save": "Guardar como"
+        }
+    }
+    if lang == "ru" {
+        return {
+            "new": "Новый", "open": "Открыть", "save": "Сохр.", "save_as": "Сохр. как",
+            "undo": "Отмена", "run": "Запуск", "stop": "Стоп", "stopped": "Остановлено", "running": "Выполняется...", "settings": "Настройки",
+            "files": "ФАЙЛЫ", "no_files": "Нет .eftu файлов",
+            "output": "ВЫВОД", "copy": "Копир.", "clear": "Очист.",
+            "ready": "Готово", "cleared": "Очищено", "copied": "Скопировано",
+            "saved": "Сохранено: ", "opened": "Открыто: ", "unreadable": "Ошибка: ",
+            "ran_ok": "Выполнено", "ran_err": "Ошибка", "no_output": "(нет вывода)",
+            "undone": "Отменено", "no_undo": "Нечего отменять",
+            "theme_lbl": "Тема", "dark": "Тёмная", "light": "Светлая",
+            "ln": "Стр ", "col": ", Стл ", "f5_run": "F5: Запуск",
+            "empty_t": "Нет открытых файлов", "empty_sub": "Создайте новый файл или откройте существующий файл .eftu.",
+            "new_file": "Новый файл", "open_file": "Открыть файл",
+            "find_ph": "Поиск (Enter)...", "find_none": "Нет",
+            "set_title": "Настройки EftuIDE", "set_lang": "Язык", "set_theme": "Тема",
+            "set_font": "Размер шрифта", "set_tab": "Размер Tab", "set_auto": "Автосохранение",
+            "on": "ВКЛ", "off": "ВЫКЛ", "close": "Закрыть",
+            "dlg_open": "Open EftuScript File", "dlg_save": "Save As"
+        }
+    }
+    if lang == "pt" {
+        return {
+            "new": "Novo", "open": "Abrir", "save": "Salvar", "save_as": "Salvar como",
+            "undo": "Desfazer", "run": "Executar", "stop": "Parar", "stopped": "Parado", "running": "Executando...", "settings": "Config.",
+            "files": "ARQUIVOS", "no_files": "Sem .eftu",
+            "output": "SAÍDA", "copy": "Copiar", "clear": "Limpar",
+            "ready": "Pronto", "cleared": "Limpo", "copied": "Copiado",
+            "saved": "Salvo: ", "opened": "Aberto: ", "unreadable": "Erro: ",
+            "ran_ok": "Concluído", "ran_err": "Erro", "no_output": "(sem saída)",
+            "undone": "Desfeito", "no_undo": "Nada a desfazer",
+            "theme_lbl": "Tema", "dark": "Escuro", "light": "Claro",
+            "ln": "Ln ", "col": ", Col ", "f5_run": "F5: Executar",
+            "empty_t": "Nenhum arquivo aberto", "empty_sub": "Crie um novo arquivo ou abra um arquivo .eftu existente.",
+            "new_file": "Novo Arquivo", "open_file": "Abrir Arquivo",
+            "find_ph": "Buscar (Enter)...", "find_none": "Nada",
+            "set_title": "Configurações EftuIDE", "set_lang": "Idioma", "set_theme": "Tema",
+            "set_font": "Tam. fonte", "set_tab": "Espaços Tab", "set_auto": "Salvar ao rodar",
+            "on": "SIM", "off": "NÃO", "close": "Fechar",
+            "dlg_open": "Abrir arquivo EftuScript", "dlg_save": "Salvar como"
+        }
+    }
+    return {
+        "new": "New", "open": "Open", "save": "Save", "save_as": "Save As",
+        "undo": "Undo", "run": "Run", "stop": "Stop", "stopped": "Stopped", "running": "Running...", "settings": "Settings",
+        "files": "EXPLORER", "no_files": "No .eftu files",
+        "output": "OUTPUT", "copy": "Copy", "clear": "Clear",
+        "ready": "Ready", "cleared": "Cleared", "copied": "Copied to clipboard",
+        "saved": "Saved: ", "opened": "Opened: ", "unreadable": "Cannot read: ",
+        "ran_ok": "Finished", "ran_err": "Error", "no_output": "(no output)",
+        "undone": "Undone", "no_undo": "Nothing to undo",
+        "theme_lbl": "Theme", "dark": "Dark", "light": "Light",
+        "ln": "Ln ", "col": ", Col ", "f5_run": "F5: Run",
+        "empty_t": "No file open", "empty_sub": "Create a new file or open an existing .eftu file to start coding.",
+        "new_file": "New File", "open_file": "Open File",
+        "find_ph": "Find (Enter: next)...", "find_none": "No match",
+        "set_title": "EftuIDE Settings", "set_lang": "Language (7)", "set_theme": "Theme",
+        "set_font": "Editor Font Size", "set_tab": "Tab Size (Spaces)", "set_auto": "Auto-Save on Run",
+        "on": "ON", "off": "OFF", "close": "Close",
+        "dlg_open": "Open EftuScript File", "dlg_save": "Save EftuScript File As"
+    }
+}
+
+fn make_theme(dark) {
+    if dark {
+        return {
+            "bg_title": 0x323233, "bg_side": 0x252526, "bg_tabbar": 0x252526,
+            "bg_tab_act": 0x1E1E1E, "bg_tab_in": 0x2D2D2D, "bg_editor": 0x1E1E1E,
+            "bg_console": 0x181818, "bg_line_act": 0x282828, "bg_row_hov": 0x2A2D2E,
+            "bg_row_sel": 0x37373D, "bg_btn": 0x3C3C3C, "bg_btn_hov": 0x4B4B4B,
+            "bg_run": 0x0E639C, "bg_run_hov": 0x1177BB, "bg_status": 0x007ACC,
+            "bg_close_h": 0xE81123, "bg_dialog": 0x252526, "bg_input": 0x3C3C3C,
+            "border": 0x3E3E42, "border_out": 0x454545, "accent": 0x007ACC,
+            "scroll_tr": 0x222222, "scroll_th": 0x4E4E52,
+            "text": 0xD4D4D4, "text_hi": 0xFFFFFF, "text_dim": 0x858585,
+            "text_run": 0xFFFFFF, "text_stat": 0xFFFFFF, "gutter": 0x858585,
+            "gutter_act": 0xC6C6C6, "caret": 0xAEAFAD, "sel_bg": 0x264F78,
+            "ok_col": 0x4EC9B0, "err_col": 0xF48771,
+            "syn_kw": 0xC586C0, "syn_bi": 0xDCDCAA, "syn_str": 0xCE9178,
+            "syn_num": 0xB5CEA8, "syn_cmt": 0x6A9955, "syn_op": 0xD4D4D4
+        }
+    }
+    return {
+        "bg_title": 0xDDDDDD, "bg_side": 0xF3F3F3, "bg_tabbar": 0xECECEC,
+        "bg_tab_act": 0xFFFFFF, "bg_tab_in": 0xE3E3E3, "bg_editor": 0xFFFFFF,
+        "bg_console": 0xF8F8F8, "bg_line_act": 0xF0F6FC, "bg_row_hov": 0xE8E8E8,
+        "bg_row_sel": 0xD6EBFF, "bg_btn": 0xE6E6E6, "bg_btn_hov": 0xD4D4D4,
+        "bg_run": 0x007ACC, "bg_run_hov": 0x005FA3, "bg_status": 0x007ACC,
+        "bg_close_h": 0xE81123, "bg_dialog": 0xF3F3F3, "bg_input": 0xFFFFFF,
+        "border": 0xCCCCCC, "border_out": 0xB0B0B0, "accent": 0x007ACC,
+        "scroll_tr": 0xEAEAEA, "scroll_th": 0xBCBCBC,
+        "text": 0x1E1E1E, "text_hi": 0x000000, "text_dim": 0x6E6E6E,
+        "text_run": 0xFFFFFF, "text_stat": 0xFFFFFF, "gutter": 0x858585,
+        "gutter_act": 0x1E1E1E, "caret": 0x000000, "sel_bg": 0xADD6FF,
+        "ok_col": 0x0E7A5F, "err_col": 0xCD3131,
+        "syn_kw": 0xAF00DB, "syn_bi": 0x795E26, "syn_str": 0xA31515,
+        "syn_num": 0x098658, "syn_cmt": 0x008000, "syn_op": 0x333333
+    }
+}
+
+fn in_rect(mx, my, x, y, w, h) {
+    return mx >= x and mx < x + w and my >= y and my < y + h
+}
+
+fn draw_box_outline(c, x, y, w, h, col) {
+    gui.rect(c, x, y, w, 1, col)
+    gui.rect(c, x, y + h - 1, w, 1, col)
+    gui.rect(c, x, y, 1, h, col)
+    gui.rect(c, x + w - 1, y, 1, h, col)
+}
+
+# === Crisp Pixel-Aligned Vector Icon Pack (12x12) ===
+fn ico_play(c, x, y, col) {
+    gui.rect(c, x, y, 2, 10, col)
+    gui.rect(c, x + 2, y + 1, 2, 8, col)
+    gui.rect(c, x + 4, y + 2, 2, 6, col)
+    gui.rect(c, x + 6, y + 3, 2, 4, col)
+    gui.rect(c, x + 8, y + 4, 2, 2, col)
+}
+
+fn ico_gear(c, x, y, col) {
+    draw_box_outline(c, x + 2, y + 2, 8, 8, col)
+    draw_box_outline(c, x + 4, y + 4, 4, 4, col)
+    gui.rect(c, x + 5, y, 2, 2, col)
+    gui.rect(c, x + 5, y + 10, 2, 2, col)
+    gui.rect(c, x, y + 5, 2, 2, col)
+    gui.rect(c, x + 10, y + 5, 2, 2, col)
+}
+
+fn ico_file(c, x, y, col) {
+    draw_box_outline(c, x + 1, y, 9, 12, col)
+    gui.rect(c, x + 3, y + 4, 5, 1, col)
+    gui.rect(c, x + 3, y + 7, 5, 1, col)
+}
+
+fn ico_copy(c, x, y, col) {
+    draw_box_outline(c, x + 3, y, 8, 9, col)
+    draw_box_outline(c, x, y + 3, 8, 9, col)
+}
+
+fn ico_trash(c, x, y, col) {
+    gui.rect(c, x + 1, y + 2, 10, 1, col)
+    gui.rect(c, x + 4, y, 4, 2, col)
+    draw_box_outline(c, x + 2, y + 3, 8, 9, col)
+    gui.rect(c, x + 5, y + 5, 1, 5, col)
+    gui.rect(c, x + 7, y + 5, 1, 5, col)
+}
+
+fn ico_plus(c, x, y, col) {
+    gui.rect(c, x + 5, y + 1, 2, 10, col)
+    gui.rect(c, x + 1, y + 5, 10, 2, col)
+}
+
+fn ico_folder(c, x, y, col) {
+    gui.rect(c, x, y + 1, 5, 2, col)
+    draw_box_outline(c, x, y + 3, 12, 8, col)
+}
+
+fn ico_save(c, x, y, col) {
+    draw_box_outline(c, x + 1, y + 1, 10, 10, col)
+    gui.rect(c, x + 3, y + 1, 6, 4, col)
+    gui.rect(c, x + 3, y + 7, 6, 4, col)
+}
+
+fn draw_sq_btn(c, x, y, w, h, label, bg, bg_hov, fg, border_col, mx, my, fsize, fstyle) {
+    hov = in_rect(mx, my, x, y, w, h)
+    gui.rect(c, x, y, w, h, hov ? bg_hov : bg)
+    if border_col >= 0 { draw_box_outline(c, x, y, w, h, border_col) }
+    tw = gui.text_w(label, fsize, fstyle)
+    gui.draw_text(c, x + (w - tw) / 2, y + (h - fsize) / 2 - 1, label, fg, fsize, fstyle)
+    return hov
+}
+
+fn draw_ico_btn(c, x, y, w, h, ico_id, label, bg, bg_hov, fg, border_col, mx, my, fsize, fstyle) {
+    hov = in_rect(mx, my, x, y, w, h)
+    if bg >= 0 or hov { gui.rect(c, x, y, w, h, hov ? bg_hov : bg) }
+    if border_col >= 0 { draw_box_outline(c, x, y, w, h, border_col) }
+    tw = gui.text_w(label, fsize, fstyle)
+    tot = 16 + tw
+    sx = x + (w - tot) / 2
+    iy = y + (h - 11) / 2
+    if ico_id == 1 { ico_play(c, sx, iy, fg) }
+    else if ico_id == 2 { ico_gear(c, sx, iy, fg) }
+    else if ico_id == 3 { ico_copy(c, sx, iy, fg) }
+    else if ico_id == 4 { ico_trash(c, sx, iy, fg) }
+    else if ico_id == 5 { ico_plus(c, sx, iy, fg) }
+    else if ico_id == 6 { ico_folder(c, sx, iy, fg) }
+    else if ico_id == 7 { ico_save(c, sx, iy, fg) }
+    else if ico_id == 8 { gui.rect(c, sx + 1, iy + 1, 9, 9, fg) }
+    gui.draw_text(c, sx + 16, y + (h - fsize) / 2 - 1, label, fg, fsize, fstyle)
+    return hov
+}
+
+fn draw_flat_btn(c, x, y, w, h, label, bg_hov, fg, mx, my, fsize, fstyle) {
+    hov = in_rect(mx, my, x, y, w, h)
+    if hov { gui.rect(c, x, y, w, h, bg_hov) }
+    tw = gui.text_w(label, fsize, fstyle)
+    gui.draw_text(c, x + (w - tw) / 2, y + (h - fsize) / 2 - 1, label, fg, fsize, fstyle)
+    return hov
+}
+
+fn draw_vscroll(c, x, y, h, total, vis, pos, th) {
+    if total <= vis or h < 20 { return }
+    gui.rect(c, x, y, 8, h, th.scroll_tr)
+    th_h = (h * vis) / total
+    if th_h < 18 { th_h = 18 }
+    max_p = total - vis
+    ty = y + (pos * (h - th_h)) / max_p
+    gui.rect(c, x + 1, ty, 6, th_h, th.scroll_th)
+}
+
+# === Syntax Highlighting (Exact TrueType advance — ZERO phantom spaces!) ===
+fn is_kw(w) {
+    return w == "fn" or w == "if" or w == "else" or w == "for" or w == "in" or w == "while" or w == "return" or w == "import" or w == "const" or w == "struct" or w == "impl" or w == "try" or w == "catch" or w == "throw" or w == "true" or w == "false" or w == "nil" or w == "and" or w == "or" or w == "not" or w == "break" or w == "continue"
+}
+
+fn is_builtin(w) {
+    return w == "print" or w == "len" or w == "str" or w == "int" or w == "float" or w == "typeof" or w == "ord" or w == "chr" or w == "push" or w == "assert"
+}
+
+fn is_ident_c(ch) { o = ord(ch); return (o >= 97 and o <= 122) or (o >= 65 and o <= 90) or (o >= 48 and o <= 57) or o == 95 }
+fn is_digit_c(ch) { o = ord(ch); return o >= 48 and o <= 57 }
+
+fn draw_code_line(c, x, y, line, sz, th) {
+    n = len(line); i = 0; cx = x
+    while i < n {
+        ch = line[i]
+        if ch == "#" { cx = cx + gui.draw_text(c, cx, y, line.slice(i, n), th.syn_cmt, sz, F_MONO); return cx }
+        if ch == "\"" or ch == "'" {
+            q = ch; j = i + 1
+            while j < n and line[j] != q { if line[j] == "\\" and j + 1 < n { j = j + 2 } else { j = j + 1 } }
+            if j < n { j = j + 1 }
+            cx = cx + gui.draw_text(c, cx, y, line.slice(i, j), th.syn_str, sz, F_MONO); i = j; continue
+        }
+        if is_digit_c(ch) {
+            j = i + 1
+            while j < n and (is_digit_c(line[j]) or line[j] == "." or line[j] == "x") { j = j + 1 }
+            cx = cx + gui.draw_text(c, cx, y, line.slice(i, j), th.syn_num, sz, F_MONO); i = j; continue
+        }
+        if is_ident_c(ch) {
+            j = i + 1
+            while j < n and is_ident_c(line[j]) { j = j + 1 }
+            word = line.slice(i, j)
+            col = is_kw(word) ? th.syn_kw : (is_builtin(word) ? th.syn_bi : th.text)
+            cx = cx + gui.draw_text(c, cx, y, word, col, sz, F_MONO); i = j; continue
+        }
+        j = i + 1
+        while j < n {
+            nc = line[j]
+            if nc == "#" or nc == "\"" or nc == "'" or is_digit_c(nc) or is_ident_c(nc) { break }
+            j = j + 1
+        }
+        cx = cx + gui.draw_text(c, cx, y, line.slice(i, j), th.syn_op, sz, F_MONO); i = j
+    }
+    return cx
+}
+
+# === UTF-8 Safe Caret Helpers ===
+fn utf8_prev(s, col) {
+    if col <= 0 { return 0 }
+    p = col - 1
+    while p > 0 and (ord(s[p]) >= 128 and ord(s[p]) < 192) { p = p - 1 }
+    return p
+}
+
+fn utf8_next(s, col) {
+    n = len(s)
+    if col >= n { return n }
+    p = col + 1
+    while p < n and (ord(s[p]) >= 128 and ord(s[p]) < 192) { p = p + 1 }
+    return p
+}
+
+fn find_col_at_x(line, rel_x, sz) {
+    if rel_x <= 0 { return 0 }
+    n = len(line); best_col = 0; best_dist = rel_x; col = 0
+    while col < n {
+        nxt = utf8_next(line, col)
+        w = gui.text_w(line.slice(0, nxt), sz, F_MONO)
+        d = rel_x - w; if d < 0 { d = -d }
+        if d <= best_dist { best_dist = d; best_col = nxt }
+        if w > rel_x + 12 { break }
+        col = nxt
+    }
+    return best_col
+}
+
+fn clone_lines(ls) { out = []; for s in ls { out.push(s) }; return out }
+
+fn load_file_lines(p) {
+    if not fs.exists(p) { return nil }
+    try {
+        txt = fs.read(p).replace("\r", "")
+        ls = txt.split("\n")
+        if len(ls) == 0 { ls = [""] }
+        return ls
+    } catch e { return nil }
+}
+
+fn cfg_path() {
+    hm = env.get("HOME")
+    if hm == "" { hm = env.get("USERPROFILE") }
+    if hm != "" { return path.join(hm, ".eftu_ide.json") }
+    return "/tmp/.eftu_ide.json"
+}
+
+fn load_cfg() {
+    def = {"lang": "en", "dark": true, "font_sz": 14, "tab_sz": 4, "auto_save": true}
+    cp = cfg_path()
+    if not fs.exists(cp) { return def }
+    try {
+        m = json.decode(fs.read(cp))
+        if typeof(m) == "map" {
+            if m.has("lang") { def["lang"] = m["lang"] }
+            if m.has("dark") { def["dark"] = m["dark"] }
+            if m.has("font_sz") { def["font_sz"] = m["font_sz"] }
+            if m.has("tab_sz") { def["tab_sz"] = m["tab_sz"] }
+            if m.has("auto_save") { def["auto_save"] = m["auto_save"] }
+        }
+    } catch e { }
+    return def
+}
+
+fn save_cfg(cfg) { try { fs.write(cfg_path(), json.encode(cfg)) } catch e { } }
+
+fn scan_eftu_folder(dir_p) {
+    out = []
+    try {
+        entries = fs.list(dir_p).sort()
+        for nm in entries {
+            if nm.ends_with(".eftu") {
+                full = dir_p == "." ? nm : path.join(dir_p, nm)
+                ls = load_file_lines(full)
+                if ls != nil { out.push({"name": nm, "path": full, "dirty": false, "lines": ls}) }
+            }
+        }
+    } catch e { }
+    return out
+}
+
+# === Render Separate Centered Settings Window (500 x 340) with Language Dropdown ===
+fn lang_display(code) {
+    if code == "tr" { return "Türkçe" }
+    if code == "de" { return "Deutsch" }
+    if code == "fr" { return "Français" }
+    if code == "es" { return "Español" }
+    if code == "ru" { return "Русский" }
+    if code == "pt" { return "Português" }
+    return "English"
+}
+
+fn render_settings_window(sc, swin, sev, SW, SH, cfg, dd_st, th, tr) {
+    mx = sev.mx; my = sev.my; clk = sev.clicked
+    gui.clear(sc, th.bg_dialog)
+
+    # Frameless custom Settings titlebar (38px)
+    gui.rect(sc, 0, 0, SW, 38, th.bg_title)
+    gui.rect(sc, 0, 37, SW, 1, th.border)
+    ico_gear(sc, 14, 13, th.accent)
+    gui.draw_text(sc, 34, 11, tr.set_title, th.text_hi, 14, F_BOLD)
+
+    cx_cls = SW - 46
+    h_cls = in_rect(mx, my, cx_cls, 0, 46, 37)
+    if h_cls { gui.rect(sc, cx_cls, 0, 46, 37, th.bg_close_h) }
+    cfg_x = h_cls ? 0xFFFFFF : th.text
+    gui.line(sc, cx_cls + 18, 14, cx_cls + 27, 23, cfg_x)
+    gui.line(sc, cx_cls + 27, 14, cx_cls + 18, 23, cfg_x)
+
+    if clk {
+        if h_cls { return false }
+        if swin >= 0 and in_rect(mx, my, 0, 0, cx_cls, 38) { gui.win_drag(swin, 0) }
+    }
+
+    dd_open = dd_st.open
+    changed = false
+
+    # Row 1: Language Dropdown Box
+    ry = 58
+    gui.draw_text(sc, 22, ry + 6, tr.set_lang, th.text, 13, F_UI)
+    dd_x = 230; dd_y = ry; dd_w = 248; dd_h = 28
+    h_dd = in_rect(mx, my, dd_x, dd_y, dd_w, dd_h)
+    gui.rect(sc, dd_x, dd_y, dd_w, dd_h, h_dd ? th.bg_btn_hov : th.bg_input)
+    draw_box_outline(sc, dd_x, dd_y, dd_w, dd_h, dd_open ? th.accent : th.border)
+    gui.draw_text(sc, dd_x + 12, dd_y + 7, lang_display(cfg.lang), th.text_hi, 12, F_BOLD)
+    # Crisp dropdown chevron (v / ^)
+    gui.draw_text(sc, dd_x + dd_w - 20, dd_y + 7, dd_open ? "^" : "v", th.text_dim, 12, F_BOLD)
+
+    # Row 2: Theme
+    ry = ry + 44
+    gui.draw_text(sc, 22, ry + 6, tr.set_theme, th.text, 13, F_UI)
+    b_dk = draw_sq_btn(sc, 230, ry, 120, 28, tr.dark, cfg.dark ? th.accent : th.bg_btn, cfg.dark ? th.accent : th.bg_btn_hov, cfg.dark ? 0xFFFFFF : th.text, th.border, mx, my, 12, F_BOLD)
+    b_lt = draw_sq_btn(sc, 358, ry, 120, 28, tr.light, (not cfg.dark) ? th.accent : th.bg_btn, (not cfg.dark) ? th.accent : th.bg_btn_hov, (not cfg.dark) ? 0xFFFFFF : th.text, th.border, mx, my, 12, F_BOLD)
+
+    # Row 3: Font Size
+    ry = ry + 44
+    gui.draw_text(sc, 22, ry + 6, tr.set_font, th.text, 13, F_UI)
+    b_f12 = draw_sq_btn(sc, 230, ry, 58, 28, "12px", cfg.font_sz == 12 ? th.accent : th.bg_btn, cfg.font_sz == 12 ? th.accent : th.bg_btn_hov, cfg.font_sz == 12 ? 0xFFFFFF : th.text, th.border, mx, my, 12, F_BOLD)
+    b_f14 = draw_sq_btn(sc, 293, ry, 58, 28, "14px", cfg.font_sz == 14 ? th.accent : th.bg_btn, cfg.font_sz == 14 ? th.accent : th.bg_btn_hov, cfg.font_sz == 14 ? 0xFFFFFF : th.text, th.border, mx, my, 12, F_BOLD)
+    b_f16 = draw_sq_btn(sc, 356, ry, 58, 28, "16px", cfg.font_sz == 16 ? th.accent : th.bg_btn, cfg.font_sz == 16 ? th.accent : th.bg_btn_hov, cfg.font_sz == 16 ? 0xFFFFFF : th.text, th.border, mx, my, 12, F_BOLD)
+    b_f18 = draw_sq_btn(sc, 420, ry, 58, 28, "18px", cfg.font_sz == 18 ? th.accent : th.bg_btn, cfg.font_sz == 18 ? th.accent : th.bg_btn_hov, cfg.font_sz == 18 ? 0xFFFFFF : th.text, th.border, mx, my, 12, F_BOLD)
+
+    # Row 4: Tab Size
+    ry = ry + 44
+    gui.draw_text(sc, 22, ry + 6, tr.set_tab, th.text, 13, F_UI)
+    b_t2 = draw_sq_btn(sc, 230, ry, 120, 28, "2", cfg.tab_sz == 2 ? th.accent : th.bg_btn, cfg.tab_sz == 2 ? th.accent : th.bg_btn_hov, cfg.tab_sz == 2 ? 0xFFFFFF : th.text, th.border, mx, my, 12, F_BOLD)
+    b_t4 = draw_sq_btn(sc, 358, ry, 120, 28, "4", cfg.tab_sz == 4 ? th.accent : th.bg_btn, cfg.tab_sz == 4 ? th.accent : th.bg_btn_hov, cfg.tab_sz == 4 ? 0xFFFFFF : th.text, th.border, mx, my, 12, F_BOLD)
+
+    # Row 5: Auto-Save
+    ry = ry + 44
+    gui.draw_text(sc, 22, ry + 6, tr.set_auto, th.text, 13, F_UI)
+    b_aon = draw_sq_btn(sc, 230, ry, 120, 28, tr.on, cfg.auto_save ? th.accent : th.bg_btn, cfg.auto_save ? th.accent : th.bg_btn_hov, cfg.auto_save ? 0xFFFFFF : th.text, th.border, mx, my, 12, F_BOLD)
+    b_aof = draw_sq_btn(sc, 358, ry, 120, 28, tr.off, (not cfg.auto_save) ? th.accent : th.bg_btn, (not cfg.auto_save) ? th.accent : th.bg_btn_hov, (not cfg.auto_save) ? 0xFFFFFF : th.text, th.border, mx, my, 12, F_BOLD)
+
+    # Row 6: Official GitHub Updates (whyefkan/EftuScript only)
+    ry = ry + 44
+    gui.draw_text(sc, 22, ry + 6, "EftuScript v1.1.0", th.text, 13, F_UI)
+    b_upd = draw_sq_btn(sc, 230, ry, 248, 28, "Check Official Updates", th.bg_btn, th.bg_btn_hov, th.text_hi, th.border, mx, my, 12, F_BOLD)
+    if dd_st.has("upd_msg") and len(dd_st["upd_msg"]) > 0 {
+        gui.draw_text(sc, 22, ry + 36, dd_st["upd_msg"], th.accent, 11, F_UI)
+    }
+
+    b_done = draw_sq_btn(sc, SW - 118, SH - 42, 96, 28, tr.close, th.bg_run, th.bg_run_hov, th.text_run, -1, mx, my, 12, F_BOLD)
+
+    # Render Language Dropdown List OVER everything when open!
+    if dd_open {
+        lcodes = ["en", "tr", "de", "fr", "es", "ru", "pt"]
+        lnames = ["English", "Türkçe", "Deutsch", "Français", "Español", "Русский", "Português"]
+        list_y = dd_y + dd_h
+        list_h = 7 * 28
+        gui.rect(sc, dd_x, list_y, dd_w, list_h, th.bg_dialog)
+        li = 0
+        picked_dd = false
+        while li < 7 {
+            iy = list_y + li * 28
+            is_sel = cfg.lang == lcodes[li]
+            hov_i = in_rect(mx, my, dd_x, iy, dd_w, 28)
+            if is_sel { gui.rect(sc, dd_x, iy, dd_w, 28, th.accent) }
+            else if hov_i { gui.rect(sc, dd_x, iy, dd_w, 28, th.bg_row_hov) }
+            gui.draw_text(sc, dd_x + 12, iy + 7, lnames[li], is_sel ? 0xFFFFFF : th.text, 12, is_sel ? F_BOLD : F_UI)
+            if clk and hov_i {
+                cfg["lang"] = lcodes[li]; dd_st["open"] = false; changed = true; picked_dd = true
+            }
+            li = li + 1
+        }
+        draw_box_outline(sc, dd_x, list_y, dd_w, list_h, th.accent)
+        if clk and not picked_dd { dd_st["open"] = false }
+    } else if clk {
+        if h_dd { dd_st["open"] = true }
+        else if b_dk { cfg["dark"] = true; changed = true }
+        else if b_lt { cfg["dark"] = false; changed = true }
+        else if b_f12 { cfg["font_sz"] = 12; changed = true }
+        else if b_f14 { cfg["font_sz"] = 14; changed = true }
+        else if b_f16 { cfg["font_sz"] = 16; changed = true }
+        else if b_f18 { cfg["font_sz"] = 18; changed = true }
+        else if b_t2 { cfg["tab_sz"] = 2; changed = true }
+        else if b_t4 { cfg["tab_sz"] = 4; changed = true }
+        else if b_aon { cfg["auto_save"] = true; changed = true }
+        else if b_aof { cfg["auto_save"] = false; changed = true }
+        else if b_upd {
+            ures = proc.run("curl -fsSL -H \"User-Agent: EftuIDE\" \"https://api.github.com/repos/whyefkan/EftuScript/releases/latest\"")
+            if ures.ok and len(ures.out) > 0 {
+                utag = ""
+                try {
+                    ud = json.decode(ures.out)
+                    if ud != nil and ud.has("tag_name") { utag = str(ud["tag_name"]) }
+                } catch _ue { utag = "" }
+                if utag == "v1.1.0" {
+                    dd_st["upd_msg"] = "Up to date! (Official: v1.1.0)"
+                } else if utag != "" {
+                    dd_st["upd_msg"] = "New release " + utag + " available! Run: eftu update"
+                } else {
+                    dd_st["upd_msg"] = "Could not parse release info."
+                }
+            } else {
+                dd_st["upd_msg"] = "Offline — could not reach github.com/whyefkan/EftuScript"
+            }
+        }
+        else if b_done { return false }
+    }
+
+    draw_box_outline(sc, 0, 0, SW, SH, th.accent)
+    if sev.ch == "ESC" {
+        if dd_st.open { dd_st["open"] = false } else { return false }
+    }
+    if changed { save_cfg(cfg) }
+    return true
+}
+
+fn main() {
+    args = sys.args()
+    shot_path = ""
+    settings_shot = ""
+    force_light = false
+    force_empty = false
+    cli_target = ""
+
+    ai = 0
+    while ai < len(args) {
+        a = args[ai]
+        if a == "--screenshot" and ai + 1 < len(args) { shot_path = args[ai + 1]; ai = ai + 2; continue }
+        if a == "--settings-shot" and ai + 1 < len(args) { settings_shot = args[ai + 1]; ai = ai + 2; continue }
+        if a == "--light" { force_light = true; ai = ai + 1; continue }
+        if a == "--empty" { force_empty = true; ai = ai + 1; continue }
+        # Skip executable name (args[0]) and eftu_ide.eftu itself when launched via VM
+        if ai == 0 and (a.ends_with("EftuIDE") or a.ends_with("EftuIDE.exe") or a.ends_with("eftu_ide.eftu") or a.ends_with("eftu") or a.ends_with("eftu.exe")) {
+            ai = ai + 1; continue
+        }
+        if a.ends_with("eftu_ide.eftu") { ai = ai + 1; continue }
+        if not a.starts_with("-") and cli_target == "" { cli_target = a }
+        ai = ai + 1
+    }
+
+    cfg = load_cfg()
+    if force_light { cfg["dark"] = false }
+
+    if settings_shot != "" {
+        SW = 500; SH = 340
+        sc = gui.canvas(SW, SH)
+        th0 = make_theme(cfg.dark)
+        tr0 = make_i18n(cfg.lang)
+        dd0 = {"open": true}
+        render_settings_window(sc, -1, {"mx": -1, "my": -1, "clicked": false, "ch": ""}, SW, SH, cfg, dd0, th0, tr0)
+        gui.save_ppm(sc, settings_shot)
+        print("Saved EftuIDE settings preview to: " + settings_shot)
+        gui.free(sc)
+        return 0
+    }
+
+    W = 1080; H = 680
+    c = gui.canvas(W, H)
+
+    # === Smart Workspace Startup ===
+    work_dir = "."
+    files = []
+    open_tabs = []
+    cur_file = -1
+
+    if not force_empty {
+        if cli_target != "" {
+            # Strip surrounding quotes if OS shell passed them & normalize backslashes
+            if cli_target.starts_with("\"") and cli_target.ends_with("\"") and len(cli_target) >= 2 {
+                cli_target = cli_target.slice(1, len(cli_target) - 1)
+            }
+            norm_target = cli_target.replace("\\", "/")
+            low_target = norm_target.lower()
+            if low_target.ends_with(".eftu") and fs.exists(cli_target) {
+                work_dir = path.dir(norm_target)
+                if work_dir == "" { work_dir = "." }
+                files = scan_eftu_folder(work_dir)
+                tbase = path.base(norm_target)
+                found_i = -1; fi0 = 0
+                while fi0 < len(files) { if files[fi0].name == tbase { found_i = fi0; break }; fi0 = fi0 + 1 }
+                if found_i < 0 {
+                    ls0 = load_file_lines(cli_target)
+                    if ls0 != nil { files.push({"name": tbase, "path": cli_target, "dirty": false, "lines": ls0}); found_i = len(files) - 1 }
+                }
+                if found_i >= 0 { cur_file = found_i; open_tabs = [found_i] }
+            } else if fs.exists(cli_target) {
+                work_dir = norm_target
+                files = scan_eftu_folder(work_dir)
+                if len(files) > 0 { cur_file = 0; open_tabs = [0] }
+            }
+        } else {
+            files = scan_eftu_folder(".")
+            if len(files) > 0 { cur_file = 0; open_tabs = [0] }
+        }
+    }
+
+    # For screenshot of many tabs, open first 8 files if present
+    if shot_path != "" and len(files) > 1 {
+        open_tabs = []
+        ti0 = 0
+        while ti0 < len(files) and ti0 < 8 { open_tabs.push(ti0); ti0 = ti0 + 1 }
+    }
+
+    cur_row = 0; cur_col = 0; sel_all = false
+    scroll_y = 0; scroll_px = 0; target_px = 0; out_scroll = 0; tab_scroll = 0
+    untitled_seq = 1
+    undo_stack = []
+    clipboard_buf = ""
+
+    find_open = false; find_query = ""; find_info = ""
+
+    # Separate Native Settings Window State
+    set_win = -1; set_c = -1; SW = 500; SH = 392; dd_st = {"open": false, "upd_msg": ""}
+
+    # Non-Blocking Background Runner State (Windows %TEMP% + Linux /tmp!)
+    is_win = sys.os() == "windows"
+    tmp_dir = is_win ? env.get("TEMP") : "/tmp"
+    if tmp_dir == "" { tmp_dir = is_win ? env.get("TMP") : "/tmp" }
+    if tmp_dir == "" { tmp_dir = "." }
+    is_running = false
+    run_t0 = 0
+    run_fname = ""
+    out_tmp = path.join(tmp_dir, "eftu_ide_run_out.txt")
+    pid_tmp = path.join(tmp_dir, "eftu_ide_run_pid.txt")
+    rc_tmp  = path.join(tmp_dir, "eftu_ide_run_rc.txt")
+
+    out_lines = []
+    run_status = ""; run_ok = true
+
+    # Auto-detect eftu compiler binary next to EftuIDE executable OR in install dirs!
+    exe_d = os.exe_dir()
+    eftu_bin = is_win ? "eftu.exe" : "eftu"
+    if is_win {
+        la = env.get("LOCALAPPDATA")
+        if fs.exists(exe_d + "\\eftu.exe") { eftu_bin = exe_d + "\\eftu.exe" }
+        else if fs.exists("eftu.exe") { eftu_bin = "eftu.exe" }
+        else if la != "" and fs.exists(la + "\\EftuScript\\eftu.exe") { eftu_bin = la + "\\EftuScript\\eftu.exe" }
+    } else {
+        hm = env.get("HOME")
+        if fs.exists(exe_d + "/eftu") { eftu_bin = exe_d + "/eftu" }
+        else if fs.exists("./bin/eftu") { eftu_bin = "./bin/eftu" }
+        else if fs.exists("./eftu") { eftu_bin = "./eftu" }
+        else if hm != "" and fs.exists(hm + "/.local/bin/eftu") { eftu_bin = hm + "/.local/bin/eftu" }
+        else if fs.exists("/usr/local/bin/eftu") { eftu_bin = "/usr/local/bin/eftu" }
+    }
+
+    win = -1
+    if shot_path == "" {
+        win = gui.window("EftuIDE", W, H)
+        if win < 0 { print("EftuIDE: cannot open window (no display)."); return 0 }
+    }
+
+    frame = 0
+    running = true
+    while running {
+        ev = {"open": true, "mx": -1, "my": -1, "down": false, "clicked": false, "wheel": 0, "key": 0, "ch": "", "w": W, "h": H}
+        if win >= 0 {
+            ev = gui.poll(win)
+            if not ev.open { running = false; break }
+            if ev.w > 320 and ev.h > 240 and (ev.w != W or ev.h != H) {
+                W = ev.w; H = ev.h; gui.resize(c, W, H)
+            }
+        }
+
+        tr = make_i18n(cfg.lang)
+        th = make_theme(cfg.dark)
+        if run_status == "" { run_status = tr.ready }
+
+        # === Poll & Render Separate Centered Settings Window ===
+        if set_win >= 0 {
+            sev = gui.poll(set_win)
+            if not sev.open {
+                gui.close(set_win); gui.free(set_c); set_win = -1; set_c = -1
+            } else {
+                prev_lang = cfg.lang
+                keep = render_settings_window(set_c, set_win, sev, SW, SH, cfg, dd_st, th, tr)
+                if cfg.lang != prev_lang { tr = make_i18n(cfg.lang); run_status = tr.ready }
+                th = make_theme(cfg.dark)
+                if not keep {
+                    gui.close(set_win); gui.free(set_c); set_win = -1; set_c = -1; dd_st["open"] = false
+                } else {
+                    gui.present(set_win, set_c)
+                }
+            }
+        }
+
+        mx = ev.mx; my = ev.my; clicked = ev.clicked
+        wheel = ev.has("wheel") ? ev.wheel : 0
+        ch = ev.ch
+
+        # === Layout Metrics ===
+        title_h = 36; tab_h = 34; stat_h = 24
+        side_w = W >= 700 ? 200 : 0
+        cons_h = H >= 520 ? 164 : 116
+        ed_x = side_w; ed_y = title_h + tab_h
+        ed_w = W - ed_x; ed_h = H - ed_y - cons_h - stat_h
+        cons_y = ed_y + ed_h; stat_y = H - stat_h
+        gut_w = 48; code_x = ed_x + gut_w + 10; code_y = ed_y + 8
+        code_sz = cfg.font_sz; line_h = code_sz + 8
+        vis_lines = (ed_h - 14) / line_h
+        if vis_lines < 3 { vis_lines = 3 }
+        max_out_vis = (cons_h - 38) / 19
+        if max_out_vis < 2 { max_out_vis = 2 }
+
+        has_file = cur_file >= 0 and cur_file < len(files)
+        f = has_file ? files[cur_file] : nil
+        lines = []
+        if has_file {
+            if len(f.lines) == 0 { f.lines = [""] }
+            lines = f.lines
+            if cur_row < 0 { cur_row = 0 }
+            if cur_row >= len(lines) { cur_row = len(lines) - 1 }
+            if cur_col < 0 { cur_col = 0 }
+            if cur_col > len(lines[cur_row]) { cur_col = len(lines[cur_row]) }
+        }
+
+        do_run = false; do_stop = false; do_save = false; do_save_as = false
+        do_undo = false; do_new = false; do_open = false
+
+        # Poll non-blocking child process every 4 frames
+        if is_running and (frame % 4) == 0 {
+            if fs.exists(rc_tmp) {
+                try {
+                    rc_s = fs.read(rc_tmp).trim()
+                    rc = rc_s != "" ? int(rc_s) : 0
+                    dt = time.ms() - run_t0
+                    out_lines = ["> eftu " + run_fname + " (" + str(dt) + " ms, exit=" + str(rc) + ")"]
+                    raw = fs.exists(out_tmp) ? fs.read(out_tmp).replace("\r", "").trim() : ""
+                    if raw != "" {
+                        parts = raw.split("\n")
+                        pi = 0
+                        while pi < len(parts) and pi < 200 { out_lines.push(parts[pi]); pi = pi + 1 }
+                    } else { out_lines.push(tr.no_output) }
+                    out_scroll = len(out_lines) > max_out_vis ? len(out_lines) - max_out_vis : 0
+                    if rc == 0 { run_status = tr.ran_ok + " (" + str(dt) + " ms)"; run_ok = true }
+                    else { run_status = tr.ran_err + " (exit=" + str(rc) + ")"; run_ok = false }
+                } catch e {
+                    out_lines = ["IDE Runner Error: " + str(e)]
+                    run_status = tr.ran_err; run_ok = false
+                }
+                is_running = false
+            } else if fs.exists(out_tmp) {
+                # Live output preview while still running!
+                try {
+                    raw_live = fs.read(out_tmp).replace("\r", "").trim()
+                    if raw_live != "" {
+                        out_lines = ["> eftu " + run_fname + " (" + tr.running + ")"]
+                        parts = raw_live.split("\n")
+                        pi = 0
+                        while pi < len(parts) and pi < 200 { out_lines.push(parts[pi]); pi = pi + 1 }
+                        out_scroll = len(out_lines) > max_out_vis ? len(out_lines) - max_out_vis : 0
+                    }
+                } catch e { }
+            }
+        }
+
+        # === Smooth Pixel Mouse Wheel Scrolling (Editor, Output Panel, Tab Bar) ===
+        if wheel != 0 {
+            if has_file and in_rect(mx, my, ed_x, ed_y, ed_w, ed_h) {
+                target_px = target_px - wheel * (line_h * 3)
+                max_px = (len(lines) - vis_lines) * line_h
+                if max_px < 0 { max_px = 0 }
+                if target_px < 0 { target_px = 0 }
+                if target_px > max_px { target_px = max_px }
+            } else if in_rect(mx, my, ed_x, cons_y, ed_w, cons_h) {
+                out_scroll = out_scroll - wheel * 2
+                max_os = len(out_lines) - max_out_vis; if max_os < 0 { max_os = 0 }
+                if out_scroll < 0 { out_scroll = 0 }
+                if out_scroll > max_os { out_scroll = max_os }
+            } else if in_rect(mx, my, ed_x, title_h, ed_w, tab_h) {
+                tab_scroll = tab_scroll - wheel
+                if tab_scroll < 0 { tab_scroll = 0 }
+                if tab_scroll >= len(open_tabs) { tab_scroll = len(open_tabs) - 1 }
+                if tab_scroll < 0 { tab_scroll = 0 }
+            }
+        }
+
+        # Exponential ease-out for butter-smooth 120Hz scrolling
+        if has_file {
+            max_px = (len(lines) - vis_lines) * line_h
+            if max_px < 0 { max_px = 0 }
+            if target_px < 0 { target_px = 0 }
+            if target_px > max_px { target_px = max_px }
+            diff_px = target_px - scroll_px
+            if diff_px != 0 {
+                step_px = diff_px / 3
+                if step_px == 0 { step_px = diff_px > 0 ? 1 : -1 }
+                scroll_px = scroll_px + step_px
+            }
+            scroll_y = scroll_px / line_h
+        }
+
+        # === Keyboard Handling ===
+        if find_open and has_file {
+            if ch == "ESC" { find_open = false; find_info = "" }
+            else if ch == "BACKSPACE" {
+                if len(find_query) > 0 { find_query = find_query.slice(0, utf8_prev(find_query, len(find_query))) }
+            }
+            else if ch == "ENTER" or ch == "CTRL_F" {
+                if find_query != "" {
+                    found_r = -1; total_l = len(lines); step = 1
+                    while step <= total_l {
+                        cand = (cur_row + step) % total_l
+                        if lines[cand].contains(find_query) { found_r = cand; break }
+                        step = step + 1
+                    }
+                    if found_r >= 0 {
+                        cur_row = found_r
+                        cur_col = lines[found_r].index_of(find_query)
+                        if cur_col < 0 { cur_col = 0 }
+                        find_info = tr.ln + str(found_r + 1)
+                    } else { find_info = tr.find_none }
+                }
+            }
+            else if len(ch) >= 1 and not ch.starts_with("CTRL_") and ch != "UP" and ch != "DOWN" and ch != "LEFT" and ch != "RIGHT" and ch != "TAB" and ch != "DELETE" and ch != "HOME" and ch != "END" and ch != "F5" {
+                find_query = find_query + ch
+                found_r = -1; si = 0
+                while si < len(lines) { if lines[si].contains(find_query) { found_r = si; break }; si = si + 1 }
+                if found_r >= 0 {
+                    cur_row = found_r; cur_col = lines[found_r].index_of(find_query)
+                    if cur_col < 0 { cur_col = 0 }
+                    find_info = tr.ln + str(found_r + 1)
+                } else { find_info = tr.find_none }
+            }
+        } else if has_file and ch != "" {
+            if ch == "F5" or ch == "CTRL_R" { do_run = true }
+            else if ch == "CTRL_F" { find_open = true; find_info = "" }
+            else if ch == "CTRL_S" { do_save = true }
+            else if ch == "CTRL_Z" { do_undo = true }
+            else if ch == "CTRL_A" { sel_all = true }
+            else if ch == "CTRL_C" {
+                clipboard_buf = sel_all ? lines.join("\n") : lines[cur_row]
+                try { gui.clip_set(clipboard_buf) } catch e { }
+                run_status = tr.copied; run_ok = true
+            }
+            else if ch == "CTRL_V" {
+                sys_clip = ""
+                try { sys_clip = gui.clip_get().replace("\r", "") } catch e { }
+                pv = sys_clip != "" ? sys_clip : clipboard_buf
+                if pv != "" {
+                    undo_stack.push({"lines": clone_lines(lines), "row": cur_row, "col": cur_col})
+                    if len(undo_stack) > 40 { undo_stack = undo_stack.slice(1, len(undo_stack)) }
+                    if sel_all {
+                        pasted = pv.split("\n")
+                        f.lines = len(pasted) > 0 ? pasted : [""]
+                        lines = f.lines; cur_row = len(lines) - 1; cur_col = len(lines[cur_row]); sel_all = false
+                    } else if pv.contains("\n") {
+                        pl = pv.split("\n")
+                        ln = lines[cur_row]; left = ln.slice(0, cur_col); right = ln.slice(cur_col, len(ln))
+                        nl = []; ri = 0
+                        while ri < cur_row { nl.push(lines[ri]); ri = ri + 1 }
+                        nl.push(left + pl[0])
+                        pi = 1
+                        while pi < len(pl) - 1 { nl.push(pl[pi]); pi = pi + 1 }
+                        last_p = pl[len(pl) - 1]
+                        nl.push(last_p + right)
+                        ri = cur_row + 1
+                        while ri < len(lines) { nl.push(lines[ri]); ri = ri + 1 }
+                        f.lines = nl; lines = nl; cur_row = cur_row + len(pl) - 1; cur_col = len(last_p)
+                    } else {
+                        ln = lines[cur_row]
+                        lines[cur_row] = ln.slice(0, cur_col) + pv + ln.slice(cur_col, len(ln))
+                        cur_col = cur_col + len(pv)
+                    }
+                    f.dirty = true
+                }
+            }
+            else if ch == "UP" {
+                sel_all = false; if cur_row > 0 { cur_row = cur_row - 1 }
+                if cur_col > len(lines[cur_row]) { cur_col = len(lines[cur_row]) }
+            }
+            else if ch == "DOWN" {
+                sel_all = false; if cur_row + 1 < len(lines) { cur_row = cur_row + 1 }
+                if cur_col > len(lines[cur_row]) { cur_col = len(lines[cur_row]) }
+            }
+            else if ch == "LEFT" {
+                sel_all = false
+                if cur_col > 0 { cur_col = utf8_prev(lines[cur_row], cur_col) }
+                else if cur_row > 0 { cur_row = cur_row - 1; cur_col = len(lines[cur_row]) }
+            }
+            else if ch == "RIGHT" {
+                sel_all = false
+                if cur_col < len(lines[cur_row]) { cur_col = utf8_next(lines[cur_row], cur_col) }
+                else if cur_row + 1 < len(lines) { cur_row = cur_row + 1; cur_col = 0 }
+            }
+            else if ch == "HOME" { sel_all = false; cur_col = 0 }
+            else if ch == "END"  { sel_all = false; cur_col = len(lines[cur_row]) }
+            else if ch == "BACKSPACE" {
+                undo_stack.push({"lines": clone_lines(lines), "row": cur_row, "col": cur_col})
+                if len(undo_stack) > 40 { undo_stack = undo_stack.slice(1, len(undo_stack)) }
+                if sel_all {
+                    f.lines = [""]; lines = f.lines; cur_row = 0; cur_col = 0; sel_all = false; f.dirty = true
+                } else if cur_col > 0 {
+                    ln = lines[cur_row]; prev = utf8_prev(ln, cur_col)
+                    lines[cur_row] = ln.slice(0, prev) + ln.slice(cur_col, len(ln)); cur_col = prev; f.dirty = true
+                } else if cur_row > 0 {
+                    prev_ln = lines[cur_row - 1]; cur_ln = lines[cur_row]; new_col = len(prev_ln)
+                    lines[cur_row - 1] = prev_ln + cur_ln
+                    nl = []; ri = 0
+                    while ri < len(lines) { if ri != cur_row { nl.push(lines[ri]) }; ri = ri + 1 }
+                    f.lines = nl; lines = nl; cur_row = cur_row - 1; cur_col = new_col; f.dirty = true
+                }
+            }
+            else if ch == "DELETE" {
+                undo_stack.push({"lines": clone_lines(lines), "row": cur_row, "col": cur_col})
+                if len(undo_stack) > 40 { undo_stack = undo_stack.slice(1, len(undo_stack)) }
+                if sel_all {
+                    f.lines = [""]; lines = f.lines; cur_row = 0; cur_col = 0; sel_all = false; f.dirty = true
+                } else if cur_col < len(lines[cur_row]) {
+                    ln = lines[cur_row]; nxt = utf8_next(ln, cur_col)
+                    lines[cur_row] = ln.slice(0, cur_col) + ln.slice(nxt, len(ln)); f.dirty = true
+                } else if cur_row + 1 < len(lines) {
+                    lines[cur_row] = lines[cur_row] + lines[cur_row + 1]
+                    nl = []; ri = 0
+                    while ri < len(lines) { if ri != cur_row + 1 { nl.push(lines[ri]) }; ri = ri + 1 }
+                    f.lines = nl; lines = nl; f.dirty = true
+                }
+            }
+            else if ch == "ENTER" {
+                undo_stack.push({"lines": clone_lines(lines), "row": cur_row, "col": cur_col})
+                if len(undo_stack) > 40 { undo_stack = undo_stack.slice(1, len(undo_stack)) }
+                if sel_all { f.lines = ["", ""]; lines = f.lines; cur_row = 1; cur_col = 0; sel_all = false; f.dirty = true }
+                else {
+                    ln = lines[cur_row]; left = ln.slice(0, cur_col); right = ln.slice(cur_col, len(ln))
+                    ind = ""; ii = 0
+                    while ii < len(left) and left[ii] == " " { ind = ind + " "; ii = ii + 1 }
+                    if len(left) > 0 and left[len(left) - 1] == "{" { ind = ind + (" " * cfg.tab_sz) }
+                    nl = []; ri = 0
+                    while ri < len(lines) {
+                        if ri == cur_row { nl.push(left); nl.push(ind + right) } else { nl.push(lines[ri]) }
+                        ri = ri + 1
+                    }
+                    f.lines = nl; lines = nl; cur_row = cur_row + 1; cur_col = len(ind); f.dirty = true
+                }
+            }
+            else if ch == "TAB" {
+                undo_stack.push({"lines": clone_lines(lines), "row": cur_row, "col": cur_col})
+                sp = " " * cfg.tab_sz; ln = lines[cur_row]
+                lines[cur_row] = ln.slice(0, cur_col) + sp + ln.slice(cur_col, len(ln))
+                cur_col = cur_col + cfg.tab_sz; sel_all = false; f.dirty = true
+            }
+            else if len(ch) >= 1 and ch != "ESC" {
+                undo_stack.push({"lines": clone_lines(lines), "row": cur_row, "col": cur_col})
+                if len(undo_stack) > 40 { undo_stack = undo_stack.slice(1, len(undo_stack)) }
+                if sel_all { f.lines = [ch]; lines = f.lines; cur_row = 0; cur_col = len(ch); sel_all = false }
+                else {
+                    ln = lines[cur_row]
+                    lines[cur_row] = ln.slice(0, cur_col) + ch + ln.slice(cur_col, len(ln))
+                    cur_col = cur_col + len(ch)
+                }
+                f.dirty = true
+            }
+            if cur_row < scroll_y { scroll_y = cur_row; target_px = scroll_y * line_h; scroll_px = target_px }
+            if cur_row >= scroll_y + vis_lines { scroll_y = cur_row - vis_lines + 1; target_px = scroll_y * line_h; scroll_px = target_px }
+            if scroll_y < 0 { scroll_y = 0; target_px = 0; scroll_px = 0 }
+        }
+
+        # =====================================================================
+        # RENDER — MAIN FRAMELESS WINDOW
+        # =====================================================================
+        gui.clear(c, th.bg_editor)
+
+        # === 1. CUSTOM FRAMELESS TITLE BAR (36px) WITH VECTOR ICONS ===
+        gui.rect(c, 0, 0, W, title_h, th.bg_title)
+        gui.rect(c, 0, title_h - 1, W, 1, th.border)
+
+        gui.rect(c, 10, 8, 20, 20, th.accent)
+        gui.draw_text(c, 15, 11, "E", 0xFFFFFF, 13, F_BOLD)
+        gui.draw_text(c, 38, 10, "EftuIDE", th.text_hi, 13, F_BOLD)
+
+        bx = 104
+        w_new = gui.text_w(tr.new, 12, F_UI) + 20
+        b_new = draw_flat_btn(c, bx, 4, w_new, 28, tr.new, th.bg_btn_hov, th.text, mx, my, 12, F_UI)
+        bx = bx + w_new + 2
+
+        w_open = gui.text_w(tr.open, 12, F_UI) + 20
+        b_open = draw_flat_btn(c, bx, 4, w_open, 28, tr.open, th.bg_btn_hov, th.text, mx, my, 12, F_UI)
+        bx = bx + w_open + 2
+
+        w_save = gui.text_w(tr.save, 12, F_UI) + 20
+        b_save = draw_flat_btn(c, bx, 4, w_save, 28, tr.save, th.bg_btn_hov, has_file ? th.text : th.text_dim, mx, my, 12, F_UI)
+        bx = bx + w_save + 2
+
+        w_sas = gui.text_w(tr.save_as, 12, F_UI) + 20
+        b_save_as = draw_flat_btn(c, bx, 4, w_sas, 28, tr.save_as, th.bg_btn_hov, has_file ? th.text : th.text_dim, mx, my, 12, F_UI)
+        bx = bx + w_sas + 2
+
+        w_undo = gui.text_w(tr.undo, 12, F_UI) + 20
+        b_undo = draw_flat_btn(c, bx, 4, w_undo, 28, tr.undo, th.bg_btn_hov, has_file ? th.text : th.text_dim, mx, my, 12, F_UI)
+        bx = bx + w_undo + 8
+
+        run_lbl = is_running ? tr.stop : tr.run
+        w_run = gui.text_w(run_lbl, 12, F_BOLD) + 34
+        run_bg = is_running ? 0xC92A2A : (has_file ? th.bg_run : th.bg_btn)
+        run_hov = is_running ? 0xE03131 : (has_file ? th.bg_run_hov : th.bg_btn)
+        run_fg = (is_running or has_file) ? 0xFFFFFF : th.text_dim
+        b_run = draw_ico_btn(c, bx, 5, w_run, 26, is_running ? 8 : 1, run_lbl, run_bg, run_hov, run_fg, -1, mx, my, 12, F_BOLD)
+        bx = bx + w_run + 6
+
+        w_set = gui.text_w(tr.settings, 12, F_UI) + 34
+        b_set = draw_ico_btn(c, bx, 5, w_set, 26, 2, tr.settings, set_win >= 0 ? th.accent : th.bg_btn, set_win >= 0 ? th.accent : th.bg_btn_hov, set_win >= 0 ? 0xFFFFFF : th.text, th.border, mx, my, 12, F_UI)
+        drag_start_x = bx + w_set + 10
+
+        win_ctrl_w = 46 * 3
+        drag_end_x = W - win_ctrl_w
+        doc_title = has_file ? ((f.dirty ? "* " : "") + f.name + "  —  EftuIDE") : "EftuIDE  —  EftuScript 1.1.0"
+        dtw = gui.text_w(doc_title, 12, F_UI)
+        dtx = drag_start_x + (drag_end_x - drag_start_x - dtw) / 2
+        if dtx > drag_start_x + 8 and dtx + dtw < drag_end_x - 8 {
+            gui.draw_text(c, dtx, 11, doc_title, th.text_dim, 12, F_UI)
+        }
+
+        # Window Controls: Minimize (—), Maximize (□), Close (×)
+        cx_min = W - 138; cx_max = W - 92; cx_cls = W - 46
+        h_min = in_rect(mx, my, cx_min, 0, 46, title_h - 1)
+        if h_min { gui.rect(c, cx_min, 0, 46, title_h - 1, th.bg_btn_hov) }
+        gui.rect(c, cx_min + 18, 18, 10, 1, th.text)
+
+        h_max = in_rect(mx, my, cx_max, 0, 46, title_h - 1)
+        if h_max { gui.rect(c, cx_max, 0, 46, title_h - 1, th.bg_btn_hov) }
+        draw_box_outline(c, cx_max + 18, 13, 10, 10, th.text)
+
+        h_cls = in_rect(mx, my, cx_cls, 0, 46, title_h - 1)
+        if h_cls { gui.rect(c, cx_cls, 0, 46, title_h - 1, th.bg_close_h) }
+        cls_fg = h_cls ? 0xFFFFFF : th.text
+        gui.line(c, cx_cls + 18, 13, cx_cls + 27, 22, cls_fg)
+        gui.line(c, cx_cls + 27, 13, cx_cls + 18, 22, cls_fg)
+
+        if clicked {
+            if h_cls { running = false }
+            else if h_min and win >= 0 { gui.win_minimize(win) }
+            else if h_max and win >= 0 { gui.win_maximize(win) }
+            else if b_set {
+                if set_win >= 0 {
+                    gui.close(set_win); gui.free(set_c); set_win = -1; set_c = -1
+                } else if win >= 0 {
+                    set_c = gui.canvas(SW, SH)
+                    set_win = gui.window(tr.set_title, SW, SH)
+                    if set_win < 0 { gui.free(set_c); set_c = -1 }
+                }
+            }
+            else if b_new { do_new = true }
+            else if b_open { do_open = true }
+            else if b_save and has_file { do_save = true }
+            else if b_save_as and has_file { do_save_as = true }
+            else if b_undo and has_file { do_undo = true }
+            else if b_run { if is_running { do_stop = true } else if has_file { do_run = true } }
+            else if win >= 0 and in_rect(mx, my, drag_start_x, 0, drag_end_x - drag_start_x, title_h) {
+                gui.win_drag(win, 0)
+            }
+        }
+
+        # === 2. LEFT EXPLORER SIDEBAR ===
+        if side_w > 0 {
+            gui.rect(c, 0, title_h, side_w, H - title_h - stat_h, th.bg_side)
+            gui.rect(c, side_w - 1, title_h, 1, H - title_h - stat_h, th.border)
+
+            gui.draw_text(c, 14, title_h + 10, tr.files, th.text_dim, 11, F_BOLD)
+            b_side_new = draw_sq_btn(c, side_w - 30, title_h + 6, 20, 20, "+", th.bg_side, th.bg_btn_hov, th.text, -1, mx, my, 13, F_BOLD)
+            if clicked and b_side_new { do_new = true }
+
+            if len(files) == 0 {
+                gui.draw_text(c, 14, title_h + 40, tr.no_files, th.text_dim, 12, F_UI)
+            } else {
+                fy = title_h + 34
+                fi = 0
+                while fi < len(files) {
+                    if fy + 28 > stat_y { break }
+                    item = files[fi]
+                    is_cur = fi == cur_file
+                    hov = in_rect(mx, my, 0, fy, side_w - 1, 28)
+                    if is_cur {
+                        gui.rect(c, 0, fy, side_w - 1, 28, th.bg_row_sel)
+                        gui.rect(c, 0, fy, 3, 28, th.accent)
+                    } else if hov {
+                        gui.rect(c, 0, fy, side_w - 1, 28, th.bg_row_hov)
+                    }
+                    ico_file(c, 12, fy + 8, is_cur ? th.accent : th.text_dim)
+                    lbl = (item.dirty ? "* " : "") + item.name
+                    gui.draw_text(c, 28, fy + 7, lbl, is_cur ? th.text_hi : th.text, 13, is_cur ? F_BOLD : F_UI)
+
+                    if clicked and hov {
+                        cur_file = fi
+                        found_t = -1; ti_k = 0
+                        while ti_k < len(open_tabs) { if open_tabs[ti_k] == fi { found_t = ti_k; break }; ti_k = ti_k + 1 }
+                        if found_t < 0 { open_tabs.push(fi); found_t = len(open_tabs) - 1 }
+                        if found_t < tab_scroll { tab_scroll = found_t }
+                        cur_row = 0; cur_col = 0; scroll_y = 0; scroll_px = 0; target_px = 0; sel_all = false; undo_stack = []
+                    }
+                    fy = fy + 28; fi = fi + 1
+                }
+            }
+        }
+
+        # === 3. SCROLLABLE SHARP TAB BAR (ZERO OVERFLOW!) ===
+        gui.rect(c, ed_x, title_h, ed_w, tab_h, th.bg_tabbar)
+        gui.rect(c, ed_x, title_h + tab_h - 1, ed_w, 1, th.border)
+
+        if tab_scroll >= len(open_tabs) { tab_scroll = len(open_tabs) - 1 }
+        if tab_scroll < 0 { tab_scroll = 0 }
+
+        # Reserve 52px on right for < and > scroll buttons
+        tab_max_x = W - 54
+        tx = ed_x
+        close_tab_idx = -1
+        overflowed = false
+        ti = tab_scroll
+        while ti < len(open_tabs) {
+            fi = open_tabs[ti]
+            tf = files[fi]
+            tlabel = (tf.dirty ? "* " : "") + tf.name
+            tw = gui.text_w(tlabel, 12, F_UI) + 42
+            if tw < 104 { tw = 104 }
+            if tx + tw > tab_max_x { overflowed = true; break }
+
+            is_act = fi == cur_file
+            gui.rect(c, tx, title_h, tw, tab_h - 1, is_act ? th.bg_tab_act : th.bg_tab_in)
+            gui.rect(c, tx + tw - 1, title_h, 1, tab_h, th.border)
+            if is_act {
+                gui.rect(c, tx, title_h, tw, 2, th.accent)
+                gui.rect(c, tx, title_h + tab_h - 1, tw - 1, 1, th.bg_tab_act)
+            }
+            gui.draw_text(c, tx + 12, title_h + 10, tlabel, is_act ? th.text_hi : th.text_dim, 12, F_UI)
+
+            xb_x = tx + tw - 22; xb_y = title_h + 9
+            hov_x = in_rect(mx, my, xb_x, xb_y, 16, 16)
+            if hov_x { gui.rect(c, xb_x, xb_y, 16, 16, th.bg_btn_hov) }
+            gui.draw_text(c, xb_x + 4, xb_y + 1, "x", hov_x ? th.text_hi : th.text_dim, 11, F_UI)
+
+            if clicked {
+                if hov_x { close_tab_idx = ti }
+                else if in_rect(mx, my, tx, title_h, tw, tab_h) {
+                    cur_file = fi; cur_row = 0; cur_col = 0; scroll_y = 0; scroll_px = 0; target_px = 0; sel_all = false; undo_stack = []
+                }
+            }
+            tx = tx + tw; ti = ti + 1
+        }
+
+        # Tab scroll buttons (< and >) shown whenever scrolled or overflowing
+        if tab_scroll > 0 or overflowed {
+            gui.rect(c, tab_max_x, title_h, 54, tab_h - 1, th.bg_tabbar)
+            b_tl = draw_sq_btn(c, tab_max_x + 2, title_h + 4, 24, 26, "<", th.bg_btn, th.bg_btn_hov, tab_scroll > 0 ? th.text_hi : th.text_dim, th.border, mx, my, 12, F_BOLD)
+            b_tr = draw_sq_btn(c, tab_max_x + 28, title_h + 4, 24, 26, ">", th.bg_btn, th.bg_btn_hov, overflowed ? th.text_hi : th.text_dim, th.border, mx, my, 12, F_BOLD)
+            if clicked {
+                if b_tl and tab_scroll > 0 { tab_scroll = tab_scroll - 1 }
+                else if b_tr and overflowed { tab_scroll = tab_scroll + 1 }
+            }
+        }
+
+        if close_tab_idx >= 0 {
+            nt = []; ti = 0
+            while ti < len(open_tabs) { if ti != close_tab_idx { nt.push(open_tabs[ti]) }; ti = ti + 1 }
+            open_tabs = nt
+            cur_file = len(open_tabs) > 0 ? open_tabs[0] : -1
+            cur_row = 0; cur_col = 0; scroll_y = 0; scroll_px = 0; target_px = 0; sel_all = false; undo_stack = []
+            has_file = cur_file >= 0 and cur_file < len(files)
+            f = has_file ? files[cur_file] : nil
+            lines = has_file ? f.lines : []
+        }
+
+        # === 4. CODE EDITOR AREA (OR CLEAN EMPTY STATE) ===
+        gui.rect(c, ed_x, ed_y, ed_w, ed_h, th.bg_editor)
+
+        if not has_file {
+            etw = gui.text_w(tr.empty_t, 18, F_BOLD)
+            esw = gui.text_w(tr.empty_sub, 13, F_UI)
+            cy0 = ed_y + ed_h / 2 - 48
+            gui.draw_text(c, ed_x + (ed_w - etw) / 2, cy0, tr.empty_t, th.text_hi, 18, F_BOLD)
+            gui.draw_text(c, ed_x + (ed_w - esw) / 2, cy0 + 28, tr.empty_sub, th.text_dim, 13, F_UI)
+
+            bw1 = 140; bw2 = 132
+            bx0 = ed_x + (ed_w - (bw1 + bw2 + 12)) / 2
+            be_new = draw_ico_btn(c, bx0, cy0 + 62, bw1, 32, 5, tr.new_file, th.bg_run, th.bg_run_hov, th.text_run, -1, mx, my, 13, F_BOLD)
+            be_opn = draw_ico_btn(c, bx0 + bw1 + 12, cy0 + 62, bw2, 32, 6, tr.open_file, th.bg_btn, th.bg_btn_hov, th.text, th.border, mx, my, 13, F_UI)
+            if clicked {
+                if be_new { do_new = true }
+                else if be_opn { do_open = true }
+            }
+        } else {
+            gui.rect(c, ed_x + gut_w, ed_y, 1, ed_h, th.border)
+
+            if clicked and in_rect(mx, my, ed_x, ed_y, ed_w - 10, ed_h) {
+                cr = scroll_y + (my - code_y) / line_h
+                if cr < 0 { cr = 0 }
+                if cr >= len(lines) { cr = len(lines) - 1 }
+                cur_row = cr
+                cur_col = find_col_at_x(lines[cur_row], mx - code_x, code_sz)
+                sel_all = false
+            }
+
+            sub_px = scroll_px - scroll_y * line_h
+            vi = 0
+            while vi <= vis_lines {
+                ri = scroll_y + vi
+                if ri >= len(lines) { break }
+                ly = code_y + vi * line_h - sub_px
+                if ly < ed_y - 2 or ly + line_h > cons_y + 2 { vi = vi + 1; continue }
+                is_cur_ln = ri == cur_row
+
+                if sel_all { gui.rect(c, ed_x + gut_w + 1, ly - 2, ed_w - gut_w - 11, line_h, th.sel_bg) }
+                else if is_cur_ln { gui.rect(c, ed_x + gut_w + 1, ly - 2, ed_w - gut_w - 11, line_h, th.bg_line_act) }
+
+                ln_s = str(ri + 1)
+                lnw = gui.text_w(ln_s, 13, F_MONO)
+                gui.draw_text(c, ed_x + gut_w - lnw - 10, ly + 1, ln_s, is_cur_ln ? th.gutter_act : th.gutter, 13, F_MONO)
+                draw_code_line(c, code_x, ly, lines[ri], code_sz, th)
+
+                if is_cur_ln and not sel_all {
+                    pre = lines[ri].slice(0, cur_col)
+                    cx_pos = code_x + gui.text_w(pre, code_sz, F_MONO)
+                    if shot_path != "" or ((frame / 18) % 2) == 0 {
+                        gui.rect(c, cx_pos, ly - 1, 2, line_h - 2, th.caret)
+                    }
+                }
+                vi = vi + 1
+            }
+            draw_vscroll(c, W - 10, ed_y + 2, ed_h - 4, len(lines), vis_lines, scroll_y, th)
+        }
+
+        # === 5. SCROLLABLE OUTPUT PANEL + COPY BUTTON (SYSTEM CLIPBOARD!) ===
+        gui.rect(c, ed_x, cons_y, ed_w, cons_h, th.bg_console)
+        gui.rect(c, ed_x, cons_y, ed_w, 1, th.border)
+
+        gui.draw_text(c, ed_x + 14, cons_y + 8, tr.output, th.text_hi, 11, F_BOLD)
+        ow = gui.text_w(tr.output, 11, F_BOLD)
+        gui.rect(c, ed_x + 14, cons_y + 25, ow, 2, th.accent)
+        gui.draw_text(c, ed_x + 28 + ow, cons_y + 8, run_status, run_ok ? th.ok_col : th.err_col, 11, F_UI)
+
+        w_clr = gui.text_w(tr.clear, 11, F_UI) + 28
+        w_cpy = gui.text_w(tr.copy, 11, F_UI) + 28
+        b_clr = draw_ico_btn(c, W - w_clr - 12, cons_y + 4, w_clr, 22, 4, tr.clear, th.bg_btn, th.bg_btn_hov, th.text, th.border, mx, my, 11, F_UI)
+        b_cpy = draw_ico_btn(c, W - w_clr - w_cpy - 18, cons_y + 4, w_cpy, 22, 3, tr.copy, th.bg_btn, th.bg_btn_hov, th.text, th.border, mx, my, 11, F_UI)
+
+        if clicked {
+            if b_clr { out_lines = []; out_scroll = 0; run_status = tr.cleared; run_ok = true }
+            else if b_cpy and len(out_lines) > 0 {
+                all_out = out_lines.join("\n")
+                clipboard_buf = all_out
+                try { gui.clip_set(all_out) } catch e { }
+                run_status = tr.copied; run_ok = true
+            }
+        }
+
+        max_os = len(out_lines) - max_out_vis
+        if max_os < 0 { max_os = 0 }
+        if out_scroll > max_os { out_scroll = max_os }
+        if out_scroll < 0 { out_scroll = 0 }
+
+        cy = cons_y + 34
+        oi = out_scroll
+        shown_o = 0
+        while oi < len(out_lines) and shown_o < max_out_vis {
+            ol = out_lines[oi]
+            oc = th.text
+            if ol.starts_with(">") { oc = th.text_dim }
+            else if ol.contains("error") or ol.contains("Error") or ol.contains("Hata") or ol.contains("Fehler") or ol.contains("Ошибка") { oc = th.err_col }
+            gui.draw_text(c, ed_x + 14, cy, ol, oc, 13, F_MONO)
+            cy = cy + 19; oi = oi + 1; shown_o = shown_o + 1
+        }
+        draw_vscroll(c, W - 10, cons_y + 32, cons_h - 36, len(out_lines), max_out_vis, out_scroll, th)
+
+        # === 6. STATUS BAR (24px) ===
+        gui.rect(c, 0, stat_y, W, stat_h, th.bg_status)
+        th_name = cfg.dark ? tr.dark : tr.light
+        st_left = "EftuScript 1.1.0   |   " + (has_file ? f.path : work_dir) + "   |   " + tr.theme_lbl + ": " + th_name
+        gui.draw_text(c, 12, stat_y + 5, st_left, th.text_stat, 11, F_UI)
+        r_stat = (has_file ? (tr.ln + str(cur_row + 1) + tr.col + str(cur_col + 1) + "   |   ") : "") + "UTF-8   |   " + tr.f5_run
+        rsw = gui.text_w(r_stat, 11, F_UI)
+        gui.draw_text(c, W - rsw - 22, stat_y + 5, r_stat, th.text_stat, 11, F_UI)
+
+        gui.line(c, W - 11, H - 3, W - 3, H - 11, 0xFFFFFF)
+        gui.line(c, W - 7, H - 3, W - 3, H - 7, 0xFFFFFF)
+        if clicked and win >= 0 and in_rect(mx, my, W - 16, H - 16, 16, 16) { gui.win_drag(win, 1) }
+
+        # === 7. CTRL+F FIND BAR ===
+        if find_open and has_file {
+            fw = 320; fh = 34; fx = W - fw - 14; fy = ed_y + 6
+            gui.rect(c, fx, fy, fw, fh, th.bg_dialog)
+            draw_box_outline(c, fx, fy, fw, fh, th.accent)
+            gui.rect(c, fx + 8, fy + 5, 190, 24, th.bg_input)
+            draw_box_outline(c, fx + 8, fy + 5, 190, 24, th.border)
+            flbl = find_query == "" ? tr.find_ph : find_query + "|"
+            gui.draw_text(c, fx + 14, fy + 10, flbl, find_query == "" ? th.text_dim : th.text_hi, 12, F_MONO)
+            gui.draw_text(c, fx + 206, fy + 10, find_info, th.text_dim, 11, F_UI)
+            b_fc = draw_sq_btn(c, fx + fw - 26, fy + 6, 20, 22, "x", th.bg_dialog, th.bg_btn_hov, th.text, -1, mx, my, 11, F_UI)
+            if clicked and b_fc { find_open = false; find_info = "" }
+        }
+
+        draw_box_outline(c, 0, 0, W, H, th.border_out)
+
+        # === Execute Crash-Proof Actions ===
+        if do_new {
+            nm = "untitled_" + str(untitled_seq) + ".eftu"
+            untitled_seq = untitled_seq + 1
+            np = work_dir == "." ? nm : path.join(work_dir, nm)
+            files.push({"name": nm, "path": np, "dirty": true, "lines": ['# EftuScript', 'print("Hello, EftuScript!")']})
+            nf = len(files) - 1; open_tabs.push(nf)
+            cur_file = nf; cur_row = 1; cur_col = 27; scroll_y = 0; scroll_px = 0; target_px = 0; sel_all = false; undo_stack = []
+            run_status = nm; run_ok = true
+        }
+        if do_open {
+            try {
+                picked = gui.open_file_dialog(tr.dlg_open)
+                if picked != "" {
+                    loaded = load_file_lines(picked)
+                    if loaded != nil {
+                        files.push({"name": path.base(picked), "path": picked, "dirty": false, "lines": loaded})
+                        nf = len(files) - 1; open_tabs.push(nf)
+                        cur_file = nf; cur_row = 0; cur_col = 0; scroll_y = 0; scroll_px = 0; target_px = 0; sel_all = false; undo_stack = []
+                        run_status = tr.opened + path.base(picked); run_ok = true
+                    } else { run_status = tr.unreadable + picked; run_ok = false }
+                }
+            } catch e { run_status = tr.ran_err + ": " + str(e); run_ok = false }
+        }
+        if do_undo and has_file {
+            if len(undo_stack) > 0 {
+                snap = undo_stack[len(undo_stack) - 1]
+                undo_stack = undo_stack.slice(0, len(undo_stack) - 1)
+                f.lines = len(snap.lines) > 0 ? snap.lines : [""]
+                cur_row = snap.row; cur_col = snap.col; sel_all = false; f.dirty = true
+                run_status = tr.undone; run_ok = true
+            } else { run_status = tr.no_undo }
+        }
+        if do_save and has_file {
+            try {
+                fs.write(f.path, f.lines.join("\n") + "\n")
+                f.dirty = false; run_status = tr.saved + f.name; run_ok = true
+            } catch e { run_status = tr.ran_err + ": " + str(e); run_ok = false }
+        }
+        if do_save_as and has_file {
+            try {
+                sp = gui.save_file_dialog(tr.dlg_save, f.name)
+                if sp != "" {
+                    f.path = sp; f.name = path.base(sp)
+                    fs.write(f.path, f.lines.join("\n") + "\n")
+                    f.dirty = false; run_status = tr.saved + f.name; run_ok = true
+                }
+            } catch e { run_status = tr.ran_err + ": " + str(e); run_ok = false }
+        }
+        if do_stop and is_running {
+            try {
+                if fs.exists(pid_tmp) {
+                    pid_s = fs.read(pid_tmp).trim()
+                    if pid_s != "" {
+                        if sys.os() == "windows" { sys.exec("taskkill /F /PID " + pid_s + " >NUL 2>&1") }
+                        else { sys.exec("kill -9 " + pid_s + " 2>/dev/null") }
+                    }
+                }
+            } catch e { }
+            is_running = false
+            out_lines.push("[" + tr.stopped + "]")
+            out_scroll = len(out_lines) > max_out_vis ? len(out_lines) - max_out_vis : 0
+            run_status = tr.stopped; run_ok = false
+        }
+        if do_run and has_file and not is_running {
+            try {
+                run_path = f.path
+                if cfg.auto_save {
+                    fs.write(f.path, f.lines.join("\n") + "\n")
+                    f.dirty = false
+                } else {
+                    run_path = path.join(tmp_dir, "_eftu_ide_unsaved.eftu")
+                    fs.write(run_path, f.lines.join("\n") + "\n")
+                }
+                if fs.exists(rc_tmp) { fs.remove(rc_tmp) }
+                if fs.exists(pid_tmp) { fs.remove(pid_tmp) }
+                fs.write(out_tmp, "")
+                run_t0 = time.ms()
+                run_fname = f.name
+                out_lines = ["> eftu " + run_fname + " (" + tr.running + ")"]
+                out_scroll = 0
+                run_status = tr.running; run_ok = true
+                if is_win {
+                    if not fs.exists(eftu_bin) {
+                        out_lines = ["Error: eftu.exe not found (" + eftu_bin + ")", "Run EftuScript-Setup.exe to install EftuScript + EftuIDE."]
+                        out_scroll = 0; run_status = tr.ran_err; run_ok = false
+                    } else {
+                        bat_tmp = path.join(tmp_dir, "_eftu_run.bat")
+                        bat_c = "@echo off\r\n\"" + eftu_bin + "\" \"" + run_path + "\" > \"" + out_tmp + "\" 2>&1\r\necho %ERRORLEVEL%> \"" + rc_tmp + "\"\r\n"
+                        fs.write(bat_tmp, bat_c)
+                        sys.exec("start /B \"\" cmd /c \"" + bat_tmp + "\"")
+                        is_running = true
+                    }
+                } else {
+                    sys.exec("sh -c '\"" + eftu_bin + "\" \"" + run_path + "\" > \"" + out_tmp + "\" 2>&1 & echo $! > \"" + pid_tmp + "\"; wait $!; echo $? > \"" + rc_tmp + "\"' >/dev/null 2>&1 &")
+                    is_running = true
+                }
+            } catch e {
+                out_lines = ["IDE Runner Error: " + str(e)]
+                out_scroll = 0; run_status = tr.ran_err; run_ok = false; is_running = false
+            }
+        }
+
+        if shot_path != "" {
+            gui.save_ppm(c, shot_path)
+            print("Saved EftuIDE preview to: " + shot_path)
+            gui.free(c)
+            return 0
+        }
+
+        gui.present(win, c)
+        time.sleep(8)
+        frame = frame + 1
+    }
+
+    if set_win >= 0 { gui.close(set_win); gui.free(set_c) }
+    if win >= 0 { gui.close(win) }
+    gui.free(c)
+    return 0
+}
+
+main()
+

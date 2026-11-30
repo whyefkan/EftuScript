@@ -1,0 +1,85 @@
+# EftuScript v1.1.0 Milestone Verification Test (Ctrl+A, Input Scroll, Tabs & Zero-Leak)
+
+th = ui.theme("dark")
+c = gui.canvas(420, 260)
+gui.clear(c, th.bg)
+
+# 1. ui.input Ctrl+A select-all + Backspace clear-all
+st = {"text": "HELLO WORLD", "focused": true, "sel_all": false}
+st = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "CTRL_A"}, 20, 20, 140, 36, st.text, st, th)
+assert(st.sel_all == true and st.text == "HELLO WORLD", "Ctrl+A selects all")
+
+st = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "BACKSPACE"}, 20, 20, 140, 36, st.text, st, th)
+assert(st.text == "" and st.sel_all == false, "Backspace clears selected text")
+
+# 2. Ctrl+A + typing replaces entire text
+st = {"text": "OLD_NAME", "focused": true, "sel_all": false}
+st = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "CTRL_A"}, 20, 20, 140, 36, st.text, st, th)
+st = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "N"}, 20, 20, 140, 36, st.text, st, th)
+assert(st.text == "N" and st.sel_all == false, "Typing replaces selection")
+
+# 3. ESC clears selection without deleting text
+st = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "CTRL_A"}, 20, 20, 140, 36, "KEEP", st, th)
+assert(st.sel_all == true, "sel_all before ESC")
+st = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "ESC"}, 20, 20, 140, 36, st.text, st, th)
+assert(st.sel_all == false and st.text == "KEEP", "ESC deselects cleanly")
+
+# 4. Horizontal scroll & zero overflow on long text (50 chars in a narrow 120px box)
+gui.clear(c, th.bg)
+long_s = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_EFTUSCRIPT_V1"
+st2 = ui.input(c, {"mx": 0, "my": 0, "clicked": false, "ch": "!"}, 20, 80, 120, 36, long_s, true, th)
+assert(len(st2.text) == 51 and st2.text.ends_with("!"), "long text accepted beyond box width")
+# Pixel just outside right border (x = 144, y = 98) must remain background (ZERO text overflow!)
+assert(gui.get_pixel(c, 144, 98) == th.bg, "no pixel overflow outside textbox")
+
+# 5. ui.tabs switching
+tab = 0
+tab = ui.tabs(c, {"mx": 250, "my": 150, "clicked": true}, 20, 140, 300, ["ONE", "TWO", "THREE"], tab, th)
+assert(tab == 2, "ui.tabs clicked third tab")
+
+# 6. Deep structural equality for lists & maps + Turkish UTF-8 GUI text
+assert([1, 2, [3, 4]] == [1, 2, [3, 4]], "nested list equality")
+assert([1, 2] != [1, 3], "list inequality")
+assert({"a": 1, "b": [2, 3]} == {"b": [2, 3], "a": 1}, "deep map equality")
+assert({"a": 1} != {"a": 2}, "map inequality")
+assert([[1, 2], [3, 4]].contains([3, 4]), "list.contains nested list")
+assert([[1, 2], [3, 4]].index_of([3, 4]) == 1, "list.index_of nested list")
+
+# Turkish UTF-8 glyphs rendered cleanly without blanking out
+gui.clear(c, 0x000000)
+gui.text(c, 10, 10, "ÇĞİÖŞÜ", 0xFFFFFF, 2)
+# Check that at least one pixel in each glyph box is lit!
+lit = 0
+for gx in 10..<80 {
+    for gy in 10..<26 {
+        if gui.get_pixel(c, gx, gy) == 0xFFFFFF { lit += 1 }
+    }
+}
+assert(lit > 40, "Turkish UTF-8 glyphs rendered")
+
+# 7. Lowercase vs Uppercase distinct glyphs + gui.resize exact memory tracking
+gui.clear(c, 0x000000)
+gui.text(c, 10, 10, "A", 0xFFFFFF, 1)
+gui.text(c, 30, 10, "a", 0xFFFFFF, 1)
+# 'A' has top row lit (y=10), lowercase 'a' starts at y=12 (y=10 is blank)
+a_top = 0
+for x in 10..<15 { if gui.get_pixel(c, x, 10) == 0xFFFFFF { a_top += 1 } }
+lo_top = 0
+for x in 30..<35 { if gui.get_pixel(c, x, 10) == 0xFFFFFF { lo_top += 1 } }
+assert(a_top > 0 and lo_top == 0, "true lowercase vs uppercase glyphs")
+
+assert(gui.resize(c, 640, 480) == true, "gui.resize")
+assert(gui.mem_stats().bytes == 640 * 480 * 4, "gui.resize exact byte tracking")
+
+# Smooth TrueType draw_text & text_w measurement
+tw_m = gui.text_w("Merhaba EftuScript!", 14, 0)
+assert(tw_m > 40, "gui.text_w positive width")
+dw = gui.draw_text(c, 20, 20, "Merhaba ÇĞIÖŞÜ!", 0xFFFFFF, 16, 2)
+assert(dw > 40, "gui.draw_text rendered")
+
+# 8. Zero memory leaks
+assert(gui.free(c) == true, "canvas free")
+ms = gui.mem_stats()
+assert(ms.canvases == 0 and ms.bytes == 0 and ms.windows == 0, "0 bytes leaked")
+
+print("ALL v1.1.0 milestone tests PASSED!")

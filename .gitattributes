@@ -1,0 +1,5 @@
+# Keep GitHub repository language stats clean and focused on EftuScript
+website/** linguist-documentation
+docs/** linguist-documentation
+scripts/** linguist-vendored
+*.eftu linguist-detectable=true

@@ -1,0 +1,20 @@
+# EftuScript v0.7.8 — 100% Pure EftuScript stats & diff Modules Test (40 Built-in Modules!)
+
+# 1. stats module (39th module, 100% EftuScript!)
+vals = [10, 40, 20, 30]
+assert(stats.mean(vals) == 25.0, "stats.mean")
+assert(stats.median(vals) == 25.0, "stats.median even")
+assert(stats.median([5, 1, 9]) == 5, "stats.median odd")
+assert(stats.min(vals) == 10 and stats.max(vals) == 40 and stats.sum(vals) == 100, "stats min/max/sum")
+
+# 2. diff module (40th module, 100% EftuScript!)
+old_code = "a = 1\nb = 2\nc = 3"
+new_code = "a = 1\nb = 99\nc = 3"
+assert(diff.changed(old_code, new_code) == true, "diff.changed true")
+assert(diff.changed(old_code, old_code) == false, "diff.changed false")
+dl = diff.lines(old_code, new_code)
+assert(dl[0] == "  a = 1", "diff unchanged")
+assert(dl[1] == "- b = 2", "diff removed")
+assert(dl[2] == "+ b = 99", "diff added")
+
+print("v0.7.8 100% PURE EFTUSCRIPT (STATS + DIFF, 40 MODULES) PASSED!")

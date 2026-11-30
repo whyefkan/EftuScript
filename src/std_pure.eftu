@@ -1,0 +1,704 @@
+# EftuScript 100% Pure EftuScript Standard Library Modules (0 lines of C!)
+# Modules: ini (33) & query (34)
+
+fn std_ini_parse(src: str) {
+    res = {}
+    sec = ""
+    lines = text.lines(src)
+    for raw in lines {
+        ln = raw.trim()
+        if ln.len == 0 or ln.starts_with("#") or ln.starts_with(";") { continue }
+        if ln.starts_with("[") and ln.ends_with("]") {
+            sec = ln.slice(1, ln.len - 1).trim()
+            if not res.has(sec) { res[sec] = {} }
+            continue
+        }
+        eq = ln.index_of("=")
+        if eq > 0 {
+            k = ln.slice(0, eq).trim()
+            v = ln.slice(eq + 1, ln.len).trim()
+            if sec == "" {
+                res[k] = v
+            } else {
+                res[sec][k] = v
+            }
+        }
+    }
+    return res
+}
+
+fn std_ini_stringify(cfg) -> str {
+    out = []
+    ks = cfg.keys()
+    for k in ks {
+        val = cfg[k]
+        out.push(k + " = " + str(val))
+    }
+    return out.join("\n")
+}
+
+fn std_query_parse(q: str) {
+    res = {}
+    s = q.trim()
+    if s.starts_with("?") { s = s.slice(1, s.len) }
+    if s.len == 0 { return res }
+    parts = s.split("&")
+    for p in parts {
+        if p.len == 0 { continue }
+        eq = p.index_of("=")
+        if eq >= 0 {
+            k = url.decode(p.slice(0, eq))
+            v = url.decode(p.slice(eq + 1, p.len))
+            res[k] = v
+        } else {
+            res[url.decode(p)] = ""
+        }
+    }
+    return res
+}
+
+fn std_query_encode(m) -> str {
+    parts = []
+    ks = m.keys()
+    for k in ks {
+        parts.push(url.encode(k) + "=" + url.encode(str(m[k])))
+    }
+    return parts.join("&")
+}
+
+fn std_toml_val(raw: str) {
+    v = raw.trim()
+    if (v.starts_with('"') and v.ends_with('"')) or (v.starts_with("'") and v.ends_with("'")) {
+        return v.slice(1, v.len - 1)
+    }
+    if v == "true" { return true }
+    if v == "false" { return false }
+    if re.match("^-?[0-9]+\\.[0-9]+$", v) { return float(v) }
+    if re.match("^-?[0-9]+$", v) { return int(v) }
+    return v
+}
+
+fn std_toml_parse(src: str) {
+    res = {}
+    sec = ""
+    lines = text.lines(src)
+    for raw in lines {
+        ln = raw.trim()
+        if ln.len == 0 or ln.starts_with("#") { continue }
+        if ln.starts_with("[") and ln.ends_with("]") {
+            sec = ln.slice(1, ln.len - 1).trim()
+            if not res.has(sec) { res[sec] = {} }
+            continue
+        }
+        eq = ln.index_of("=")
+        if eq > 0 {
+            k = ln.slice(0, eq).trim()
+            v = std_toml_val(ln.slice(eq + 1, ln.len))
+            if sec == "" { res[k] = v } else { res[sec][k] = v }
+        }
+    }
+    return res
+}
+
+fn std_tmpl_render(src: str, data) -> str {
+    out = src
+    ks = data.keys()
+    for k in ks {
+        out = out.replace('{{' + k + '}}', str(data[k]))
+    }
+    return out
+}
+
+fn std_valid_email(s: str) -> bool {
+    return re.match('^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$', s)
+}
+
+fn std_valid_url(s: str) -> bool {
+    return re.match("^https?://[^ ]+$", s)
+}
+
+fn std_valid_int_str(s: str) -> bool {
+    return re.match("^-?[0-9]+$", s)
+}
+
+fn std_valid_uuid(s: str) -> bool {
+    return re.match('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$', s)
+}
+
+fn std_valid_ip(s: str) -> bool {
+    parts = s.split(".")
+    if len(parts) != 4 { return false }
+    for p in parts {
+        if not re.match("^[0-9]+$", p) { return false }
+        n = int(p)
+        if n < 0 or n > 255 { return false }
+    }
+    return true
+}
+
+fn std_args_parse(argv) {
+    flags = {}
+    pos = []
+    i = 0
+    n = len(argv)
+    while i < n {
+        a = argv[i]
+        if a.starts_with("--") and a.len > 2 {
+            body = a.slice(2, a.len)
+            eq = body.index_of("=")
+            if eq > 0 {
+                flags[body.slice(0, eq)] = body.slice(eq + 1, body.len)
+            } else if i + 1 < n and not argv[i + 1].starts_with("-") {
+                flags[body] = argv[i + 1]
+                i += 1
+            } else {
+                flags[body] = true
+            }
+        } else if a.starts_with("-") and a.len > 1 {
+            k = a.slice(1, a.len)
+            if i + 1 < n and not argv[i + 1].starts_with("-") {
+                flags[k] = argv[i + 1]
+                i += 1
+            } else {
+                flags[k] = true
+            }
+        } else {
+            pos.push(a)
+        }
+        i += 1
+    }
+    return {"flags": flags, "pos": pos}
+}
+
+fn std_stats_mean(xs) {
+    n = len(xs)
+    if n == 0 { return 0.0 }
+    return float(xs.sum()) / float(n)
+}
+
+fn std_stats_median(xs) {
+    n = len(xs)
+    if n == 0 { return 0.0 }
+    s = xs.sort()
+    mid = n // 2
+    if n % 2 == 1 { return s[mid] }
+    return float(s[mid - 1] + s[mid]) / 2.0
+}
+
+fn std_diff_lines(old_s: str, new_s: str) {
+    a = text.lines(old_s)
+    b = text.lines(new_s)
+    out = []
+    na = len(a)
+    nb = len(b)
+    m = na > nb ? na : nb
+    i = 0
+    while i < m {
+        if i < na and i < nb {
+            if a[i] == b[i] {
+                out.push("  " + a[i])
+            } else {
+                out.push("- " + a[i])
+                out.push("+ " + b[i])
+            }
+        } else if i < na {
+            out.push("- " + a[i])
+        } else {
+            out.push("+ " + b[i])
+        }
+        i += 1
+    }
+    return out
+}
+
+fn std_diff_changed(old_s: str, new_s: str) -> bool {
+    return old_s != new_s
+}
+
+fn std_table_render(headers, rows) -> str {
+    ncols = len(headers)
+    widths = []
+    c = 0
+    while c < ncols {
+        w = str(headers[c]).len
+        for r in rows {
+            if c < len(r) {
+                cl = str(r[c]).len
+                if cl > w { w = cl }
+            }
+        }
+        widths.push(w)
+        c += 1
+    }
+    sep = "+"
+    hdr = "|"
+    c = 0
+    while c < ncols {
+        sep += "-" * (widths[c] + 2) + "+"
+        hdr += " " + fmt.pad_right(str(headers[c]), widths[c]) + " |"
+        c += 1
+    }
+    out = [sep, hdr, sep]
+    for r in rows {
+        line = "|"
+        c = 0
+        while c < ncols {
+            val = c < len(r) ? str(r[c]) : ""
+            line += " " + fmt.pad_right(val, widths[c]) + " |"
+            c += 1
+        }
+        out.push(line)
+    }
+    out.push(sep)
+    return out.join("\n")
+}
+
+fn std_router_match(pattern: str, req_path: str) {
+    pp = pattern.split("/")
+    rp = req_path.split("/")
+    if len(pp) != len(rp) { return {"ok": false, "params": {}} }
+    params = {}
+    i = 0
+    n = len(pp)
+    while i < n {
+        seg = pp[i]
+        if seg.starts_with(":") {
+            params[seg.slice(1, seg.len)] = rp[i]
+        } else if seg != rp[i] {
+            return {"ok": false, "params": {}}
+        }
+        i += 1
+    }
+    return {"ok": true, "params": params}
+}
+
+fn std_ui_theme(name: str) {
+    if name == "light" {
+        return {"bg": 0xF1F5F9, "panel": 0xFFFFFF, "border": 0xCBD5E1, "accent": 0x2563EB, "accent_hover": 0x3B82F6, "accent_active": 0x1D4ED8, "text": 0x0F172A, "muted": 0x64748B, "success": 0x16A34A, "track": 0xE2E8F0, "btn_text": 0xFFFFFF}
+    }
+    return {"bg": 0x0F172A, "panel": 0x1E293B, "border": 0x334155, "accent": 0x3B82F6, "accent_hover": 0x60A5FA, "accent_active": 0x2563EB, "text": 0xF8FAFC, "muted": 0x94A3B8, "success": 0x22C55E, "track": 0x334155, "btn_text": 0xFFFFFF}
+}
+
+fn std_ui_panel(c: int, x: int, y: int, w: int, h: int, title: str, th) {
+    gui.rect_alpha(c, x + 2, y + 4, w, h, 0x000000, 45)
+    gui.round_rect(c, x - 1, y - 1, w + 2, h + 2, 11, th.border)
+    gui.round_rect(c, x, y, w, h, 10, th.panel)
+    if title != "" {
+        gui.rect(c, x + 16, y + 14, 4, 16, th.accent)
+        gui.text(c, x + 28, y + 15, title, th.text, 2)
+        gui.rect(c, x + 16, y + 38, w - 32, 1, th.border)
+    }
+    return nil
+}
+
+fn std_ui_navbar(c: int, w: int, title: str, sub: str, th) {
+    gui.rect(c, 0, 0, w, 46, th.panel)
+    gui.rect(c, 0, 46, w, 1, th.border)
+    gui.circle(c, 22, 23, 7, th.accent)
+    gui.text(c, 38, 16, title, th.text, 2)
+    if sub != "" {
+        sw = len(sub) * 6 + 20
+        sx = w - sw - 16
+        gui.round_rect(c, sx, 11, sw, 24, 12, th.border)
+        gui.text(c, sx + 10, 19, sub, th.text, 1)
+    }
+    return nil
+}
+
+fn std_ui_badge(c: int, x: int, y: int, txt: str, col: int) {
+    bw = len(txt) * 6 + 20
+    gui.round_rect(c, x, y, bw, 22, 11, col)
+    gui.text(c, x + 10, y + 7, txt, 0xFFFFFF, 1)
+    return nil
+}
+
+fn std_ui_input(c: int, ev, x: int, y: int, w: int, h: int, txt: str, fstate, th) {
+    mx = ev.get("mx", -1)
+    my = ev.get("my", -1)
+    hit = mx >= x and mx < x + w and my >= y and my < y + h
+    foc = typeof(fstate) == "map" ? fstate.get("focused", false) : fstate
+    sel = typeof(fstate) == "map" ? fstate.get("sel_all", false) : false
+    if ev.get("clicked", false) { foc = hit; sel = false }
+    out = txt
+    if foc {
+        ch = ev.get("ch", "")
+        if ch == "CTRL_A" {
+            if len(out) > 0 { sel = true }
+        } else if ch == "ESC" {
+            sel = false
+        } else if ch == "BACKSPACE" or ch == "DELETE" {
+            if sel { out = ""; sel = false }
+            else if len(out) > 0 { out = out.slice(0, len(out) - 1) }
+        } else if ch != "" and ch != "ENTER" {
+            if sel { out = ch; sel = false }
+            else if len(out) < 256 { out = out + ch }
+        }
+    }
+    bcol = foc ? th.accent : th.border
+    gui.round_rect(c, x - 1, y - 1, w + 2, h + 2, 7, bcol)
+    gui.round_rect(c, x, y, w, h, 6, th.bg)
+    max_ch = (w - 22) // 12
+    if max_ch < 1 { max_ch = 1 }
+    vis = len(out) > max_ch ? out.slice(len(out) - max_ch, len(out)) : out
+    ty = y + (h - 14) // 2
+    if foc and sel and len(vis) > 0 {
+        sw = len(vis) * 12
+        if sw > w - 18 { sw = w - 18 }
+        gui.rect_alpha(c, x + 9, ty - 2, sw + 2, 18, th.accent, 130)
+    }
+    gui.text(c, x + 10, ty, vis, th.text, 2)
+    if foc and not sel {
+        cx = x + 10 + len(vis) * 12
+        if cx < x + w - 8 { gui.rect(c, cx, ty - 1, 2, 16, th.accent) }
+    }
+    return {"text": out, "focused": foc, "sel_all": sel}
+}
+
+fn std_ui_titlebar(c: int, win: int, ev, w: int, title: str, th) -> bool {
+    h = 36
+    mx = ev.get("mx", -1)
+    my = ev.get("my", -1)
+    clk = ev.get("clicked", false)
+    gui.rect(c, 0, 0, w, h, th.panel)
+    gui.rect(c, 0, h - 1, w, 1, th.border)
+    gui.rect(c, 10, 8, 20, 20, th.accent)
+    gui.draw_text(c, 15, 11, "E", 0xFFFFFF, 13, 2)
+    gui.draw_text(c, 38, 10, title, th.text, 13, 2)
+    cx_min = w - 138
+    cx_max = w - 92
+    cx_cls = w - 46
+    h_min = mx >= cx_min and mx < cx_min + 46 and my >= 0 and my < h
+    h_max = mx >= cx_max and mx < cx_max + 46 and my >= 0 and my < h
+    h_cls = mx >= cx_cls and mx < cx_cls + 46 and my >= 0 and my < h
+    if h_min { gui.rect(c, cx_min, 0, 46, h - 1, th.border) }
+    gui.rect(c, cx_min + 18, 18, 10, 1, th.text)
+    if h_max { gui.rect(c, cx_max, 0, 46, h - 1, th.border) }
+    gui.rect(c, cx_max + 18, 13, 10, 1, th.text)
+    gui.rect(c, cx_max + 18, 22, 10, 1, th.text)
+    gui.rect(c, cx_max + 18, 13, 1, 10, th.text)
+    gui.rect(c, cx_max + 27, 13, 1, 10, th.text)
+    if h_cls { gui.rect(c, cx_cls, 0, 46, h - 1, 0xE81123) }
+    cfg = h_cls ? 0xFFFFFF : th.text
+    gui.line(c, cx_cls + 18, 13, cx_cls + 27, 22, cfg)
+    gui.line(c, cx_cls + 27, 13, cx_cls + 18, 22, cfg)
+    if clk {
+        if h_cls { return true }
+        if h_min and win >= 0 { gui.win_minimize(win) }
+        else if h_max and win >= 0 { gui.win_maximize(win) }
+        else if win >= 0 and my >= 0 and my < h and mx < cx_min { gui.win_drag(win, 0) }
+    }
+    return false
+}
+
+fn std_ui_tabs(c: int, ev, x: int, y: int, w: int, labels: list, active: int, th) -> int {
+    n = len(labels)
+    if n == 0 { return 0 }
+    cur = active
+    if cur < 0 or cur >= n { cur = 0 }
+    tw = w // n
+    mx = ev.get("mx", -1)
+    my = ev.get("my", -1)
+    clk = ev.get("clicked", false)
+    gui.round_rect(c, x, y, w, 34, 8, th.bg)
+    i = 0
+    while i < n {
+        tx = x + i * tw
+        if clk and mx >= tx and mx < tx + tw and my >= y and my < y + 34 { cur = i }
+        if i == cur {
+            gui.round_rect(c, tx + 3, y + 3, tw - 6, 28, 6, th.accent)
+        }
+        lbl = str(labels[i])
+        lx = tx + (tw - len(lbl) * 6) // 2
+        if lx < tx + 6 { lx = tx + 6 }
+        gui.text(c, lx, y + 13, lbl, i == cur ? th.btn_text : th.muted, 1)
+        i += 1
+    }
+    return cur
+}
+
+fn std_ui_vstack(x: int, y: int, gap: int) {
+    return {"x": x, "y": y, "gap": gap}
+}
+
+fn std_ui_next_y(ly, h: int) -> int {
+    cur = ly.y
+    ly.y = cur + h + ly.gap
+    return cur
+}
+
+fn std_ui_label(c: int, x: int, y: int, txt: str, sc: int, th) {
+    gui.text(c, x, y, txt, th.text, sc)
+    return nil
+}
+
+fn std_ui_button(c: int, ev, x: int, y: int, w: int, h: int, label: str, th) -> bool {
+    mx = ev.get("mx", -1)
+    my = ev.get("my", -1)
+    hov = mx >= x and mx < x + w and my >= y and my < y + h
+    clk = hov and ev.get("clicked", false)
+    col = th.accent
+    if hov and ev.get("down", false) { col = th.accent_active }
+    else if hov { col = th.accent_hover }
+    gui.rect_alpha(c, x + 2, y + 3, w, h, 0x000000, 60)
+    gui.round_rect(c, x, y, w, h, 8, col)
+    tw = len(label) * 12
+    tx = x + (w - tw) // 2
+    ty = y + (h - 14) // 2
+    if tx < x + 6 { tx = x + 6 }
+    gui.text(c, tx, ty, label, th.btn_text, 2)
+    return clk
+}
+
+fn std_ui_checkbox(c: int, ev, x: int, y: int, label: str, checked: bool, th) -> bool {
+    mx = ev.get("mx", -1)
+    my = ev.get("my", -1)
+    hit_w = 28 + len(label) * 12
+    hov = mx >= x and mx < x + hit_w and my >= y and my < y + 24
+    out = checked
+    if hov and ev.get("clicked", false) { out = not checked }
+    gui.round_rect(c, x, y, 22, 22, 5, out ? th.accent : th.border)
+    if out {
+        gui.round_rect(c, x + 5, y + 5, 12, 12, 3, th.btn_text)
+    } else {
+        gui.round_rect(c, x + 3, y + 3, 16, 16, 3, th.panel)
+    }
+    gui.text(c, x + 30, y + 4, label, th.text, 2)
+    return out
+}
+
+fn std_ui_slider(c: int, ev, x: int, y: int, w: int, val: int, min_v: int, max_v: int, th) -> int {
+    cur = val
+    if cur < min_v { cur = min_v }
+    if cur > max_v { cur = max_v }
+    mx = ev.get("mx", -1)
+    my = ev.get("my", -1)
+    if ev.get("down", false) and mx >= x - 8 and mx <= x + w + 8 and my >= y - 10 and my <= y + 22 {
+        rel = mx - x
+        if rel < 0 { rel = 0 }
+        if rel > w { rel = w }
+        span = max_v - min_v
+        if span > 0 { cur = min_v + (rel * span) // w }
+    }
+    span = max_v - min_v
+    fill_w = span > 0 ? ((cur - min_v) * w) // span : 0
+    gui.round_rect(c, x, y + 6, w, 8, 4, th.track)
+    if fill_w > 0 { gui.round_rect(c, x, y + 6, fill_w, 8, 4, th.accent) }
+    gui.circle(c, x + fill_w, y + 10, 9, th.btn_text)
+    gui.circle(c, x + fill_w, y + 10, 6, th.accent)
+    return cur
+}
+
+fn std_ui_progress(c: int, x: int, y: int, w: int, h: int, pct: int, th) {
+    p = pct
+    if p < 0 { p = 0 }
+    if p > 100 { p = 100 }
+    gui.round_rect(c, x, y, w, h, h // 2, th.track)
+    fw = (p * w) // 100
+    if fw > 0 { gui.round_rect(c, x, y, fw, h, h // 2, th.success) }
+    return nil
+}
+
+fn std_pure_source() -> str {
+    L = []
+    L.push('fn std_ini_parse(src: str) {')
+    L.push('  res = {}; sec = ""; lines = text.lines(src)')
+    L.push('  for raw in lines {')
+    L.push('    ln = raw.trim()')
+    L.push('    if ln.len == 0 or ln.starts_with("#") or ln.starts_with(";") { continue }')
+    L.push('    if ln.starts_with("[") and ln.ends_with("]") {')
+    L.push('      sec = ln.slice(1, ln.len - 1).trim()')
+    L.push('      if not res.has(sec) { res[sec] = {} }')
+    L.push('      continue')
+    L.push('    }')
+    L.push('    eq = ln.index_of("=")')
+    L.push('    if eq > 0 {')
+    L.push('      k = ln.slice(0, eq).trim(); v = ln.slice(eq + 1, ln.len).trim()')
+    L.push('      if sec == "" { res[k] = v } else { res[sec][k] = v }')
+    L.push('    }')
+    L.push('  }')
+    L.push('  return res')
+    L.push('}')
+    L.push('fn std_ini_stringify(cfg) -> str {')
+    L.push('  out = []; ks = cfg.keys()')
+    L.push('  for k in ks { out.push(k + " = " + str(cfg[k])) }')
+    L.push('  return out.join("\\n")')
+    L.push('}')
+    L.push('fn std_query_parse(q: str) {')
+    L.push('  res = {}; s = q.trim()')
+    L.push('  if s.starts_with("?") { s = s.slice(1, s.len) }')
+    L.push('  if s.len == 0 { return res }')
+    L.push('  parts = s.split("&")')
+    L.push('  for p in parts {')
+    L.push('    if p.len == 0 { continue }')
+    L.push('    eq = p.index_of("=")')
+    L.push('    if eq >= 0 { res[url.decode(p.slice(0, eq))] = url.decode(p.slice(eq + 1, p.len)) } else { res[url.decode(p)] = "" }')
+    L.push('  }')
+    L.push('  return res')
+    L.push('}')
+    L.push('fn std_query_encode(m) -> str {')
+    L.push('  parts = []; ks = m.keys()')
+    L.push('  for k in ks { parts.push(url.encode(k) + "=" + url.encode(str(m[k]))) }')
+    L.push('  return parts.join("&")')
+    L.push('}')
+    L.push('fn std_toml_val(raw: str) {')
+    L.push('  v = raw.trim()')
+    L.push('  if (v.starts_with("\\"") and v.ends_with("\\"")) or (v.starts_with("\'") and v.ends_with("\'")) { return v.slice(1, v.len - 1) }')
+    L.push('  if v == "true" { return true }')
+    L.push('  if v == "false" { return false }')
+    L.push('  if re.match("^-?[0-9]+\\\\.[0-9]+$", v) { return float(v) }')
+    L.push('  if re.match("^-?[0-9]+$", v) { return int(v) }')
+    L.push('  return v')
+    L.push('}')
+    L.push('fn std_toml_parse(src: str) {')
+    L.push('  res = {}; sec = ""; lines = text.lines(src)')
+    L.push('  for raw in lines {')
+    L.push('    ln = raw.trim()')
+    L.push('    if ln.len == 0 or ln.starts_with("#") { continue }')
+    L.push('    if ln.starts_with("[") and ln.ends_with("]") {')
+    L.push('      sec = ln.slice(1, ln.len - 1).trim()')
+    L.push('      if not res.has(sec) { res[sec] = {} }')
+    L.push('      continue')
+    L.push('    }')
+    L.push('    eq = ln.index_of("=")')
+    L.push('    if eq > 0 {')
+    L.push('      k = ln.slice(0, eq).trim(); v = std_toml_val(ln.slice(eq + 1, ln.len))')
+    L.push('      if sec == "" { res[k] = v } else { res[sec][k] = v }')
+    L.push('    }')
+    L.push('  }')
+    L.push('  return res')
+    L.push('}')
+    L.push('fn std_tmpl_render(src: str, data) -> str {')
+    L.push('  out = src; ks = data.keys()')
+    L.push('  for k in ks { out = out.replace(\'{{\' + k + \'}}\', str(data[k])) }')
+    L.push('  return out')
+    L.push('}')
+    L.push('fn std_valid_email(s: str) -> bool { return re.match(\'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\\\.[A-Za-z]{2,}$\', s) }')
+    L.push('fn std_valid_url(s: str) -> bool { return re.match("^https?://[^ ]+$", s) }')
+    L.push('fn std_valid_int_str(s: str) -> bool { return re.match("^-?[0-9]+$", s) }')
+    L.push('fn std_valid_uuid(s: str) -> bool { return re.match(\'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$\', s) }')
+    L.push('fn std_valid_ip(s: str) -> bool {')
+    L.push('  parts = s.split(".")')
+    L.push('  if len(parts) != 4 { return false }')
+    L.push('  for p in parts { if not re.match("^[0-9]+$", p) { return false }; n = int(p); if n < 0 or n > 255 { return false } }')
+    L.push('  return true')
+    L.push('}')
+    L.push('fn std_args_parse(argv) {')
+    L.push('  flags = {}; pos = []; i = 0; n = len(argv)')
+    L.push('  while i < n {')
+    L.push('    a = argv[i]')
+    L.push('    if a.starts_with("--") and a.len > 2 {')
+    L.push('      body = a.slice(2, a.len); eq = body.index_of("=")')
+    L.push('      if eq > 0 { flags[body.slice(0, eq)] = body.slice(eq + 1, body.len) } else if i + 1 < n and not argv[i + 1].starts_with("-") { flags[body] = argv[i + 1]; i += 1 } else { flags[body] = true }')
+    L.push('    } else if a.starts_with("-") and a.len > 1 {')
+    L.push('      k = a.slice(1, a.len)')
+    L.push('      if i + 1 < n and not argv[i + 1].starts_with("-") { flags[k] = argv[i + 1]; i += 1 } else { flags[k] = true }')
+    L.push('    } else { pos.push(a) }')
+    L.push('    i += 1')
+    L.push('  }')
+    L.push('  return {"flags": flags, "pos": pos}')
+    L.push('}')
+    L.push('fn std_stats_mean(xs) { n = len(xs); if n == 0 { return 0.0 }; return float(xs.sum()) / float(n) }')
+    L.push('fn std_stats_median(xs) { n = len(xs); if n == 0 { return 0.0 }; s = xs.sort(); mid = n // 2; if n % 2 == 1 { return s[mid] }; return float(s[mid - 1] + s[mid]) / 2.0 }')
+    L.push('fn std_diff_lines(old_s: str, new_s: str) {')
+    L.push('  a = text.lines(old_s); b = text.lines(new_s); out = []; na = len(a); nb = len(b); m = na > nb ? na : nb; i = 0')
+    L.push('  while i < m {')
+    L.push('    if i < na and i < nb { if a[i] == b[i] { out.push("  " + a[i]) } else { out.push("- " + a[i]); out.push("+ " + b[i]) } } else if i < na { out.push("- " + a[i]) } else { out.push("+ " + b[i]) }')
+    L.push('    i += 1')
+    L.push('  }')
+    L.push('  return out')
+    L.push('}')
+    L.push('fn std_diff_changed(old_s: str, new_s: str) -> bool { return old_s != new_s }')
+    L.push('fn std_table_render(headers, rows) -> str {')
+    L.push('  ncols = len(headers); widths = []; c = 0')
+    L.push('  while c < ncols { w = str(headers[c]).len; for r in rows { if c < len(r) { cl = str(r[c]).len; if cl > w { w = cl } } }; widths.push(w); c += 1 }')
+    L.push('  sep = "+"; hdr = "|"; c = 0')
+    L.push('  while c < ncols { sep += "-" * (widths[c] + 2) + "+"; hdr += " " + fmt.pad_right(str(headers[c]), widths[c]) + " |"; c += 1 }')
+    L.push('  out = [sep, hdr, sep]')
+    L.push('  for r in rows { line = "|"; c = 0; while c < ncols { val = c < len(r) ? str(r[c]) : ""; line += " " + fmt.pad_right(val, widths[c]) + " |"; c += 1 }; out.push(line) }')
+    L.push('  out.push(sep); return out.join("\\n")')
+    L.push('}')
+    L.push('fn std_router_match(pattern: str, req_path: str) {')
+    L.push('  pp = pattern.split("/"); rp = req_path.split("/")')
+    L.push('  if len(pp) != len(rp) { return {"ok": false, "params": {}} }')
+    L.push('  params = {}; i = 0; n = len(pp)')
+    L.push('  while i < n { seg = pp[i]; if seg.starts_with(":") { params[seg.slice(1, seg.len)] = rp[i] } else if seg != rp[i] { return {"ok": false, "params": {}} }; i += 1 }')
+    L.push('  return {"ok": true, "params": params}')
+    L.push('}')
+    L.push('fn std_ui_theme(name: str) {')
+    L.push('  if name == "light" { return {"bg": 0xF1F5F9, "panel": 0xFFFFFF, "border": 0xCBD5E1, "accent": 0x2563EB, "accent_hover": 0x3B82F6, "accent_active": 0x1D4ED8, "text": 0x0F172A, "muted": 0x64748B, "success": 0x16A34A, "track": 0xE2E8F0, "btn_text": 0xFFFFFF} }')
+    L.push('  return {"bg": 0x0F172A, "panel": 0x1E293B, "border": 0x334155, "accent": 0x3B82F6, "accent_hover": 0x60A5FA, "accent_active": 0x2563EB, "text": 0xF8FAFC, "muted": 0x94A3B8, "success": 0x22C55E, "track": 0x334155, "btn_text": 0xFFFFFF}')
+    L.push('}')
+    L.push('fn std_ui_panel(c: int, x: int, y: int, w: int, h: int, title: str, th) {')
+    L.push('  gui.rect_alpha(c, x + 2, y + 4, w, h, 0x000000, 45); gui.round_rect(c, x - 1, y - 1, w + 2, h + 2, 11, th.border); gui.round_rect(c, x, y, w, h, 10, th.panel)')
+    L.push('  if title != "" { gui.rect(c, x + 16, y + 14, 4, 16, th.accent); gui.text(c, x + 28, y + 15, title, th.text, 2); gui.rect(c, x + 16, y + 38, w - 32, 1, th.border) }')
+    L.push('  return nil')
+    L.push('}')
+    L.push('fn std_ui_navbar(c: int, w: int, title: str, sub: str, th) {')
+    L.push('  gui.rect(c, 0, 0, w, 46, th.panel); gui.rect(c, 0, 46, w, 1, th.border); gui.circle(c, 22, 23, 7, th.accent); gui.text(c, 38, 16, title, th.text, 2)')
+    L.push('  if sub != "" { sw = len(sub) * 6 + 20; sx = w - sw - 16; gui.round_rect(c, sx, 11, sw, 24, 12, th.border); gui.text(c, sx + 10, 19, sub, th.text, 1) }')
+    L.push('  return nil')
+    L.push('}')
+    L.push('fn std_ui_badge(c: int, x: int, y: int, txt: str, col: int) { bw = len(txt) * 6 + 20; gui.round_rect(c, x, y, bw, 22, 11, col); gui.text(c, x + 10, y + 7, txt, 0xFFFFFF, 1); return nil }')
+    L.push('fn std_ui_input(c: int, ev, x: int, y: int, w: int, h: int, txt: str, fstate, th) {')
+    L.push('  mx = ev.get("mx", -1); my = ev.get("my", -1); hit = mx >= x and mx < x + w and my >= y and my < y + h')
+    L.push('  foc = typeof(fstate) == "map" ? fstate.get("focused", false) : fstate; sel = typeof(fstate) == "map" ? fstate.get("sel_all", false) : false')
+    L.push('  if ev.get("clicked", false) { foc = hit; sel = false }')
+    L.push('  out = txt; if foc { ch = ev.get("ch", ""); if ch == "CTRL_A" { if len(out) > 0 { sel = true } } else if ch == "ESC" { sel = false } else if ch == "BACKSPACE" or ch == "DELETE" { if sel { out = ""; sel = false } else if len(out) > 0 { out = out.slice(0, len(out) - 1) } } else if ch != "" and ch != "ENTER" { if sel { out = ch; sel = false } else if len(out) < 256 { out = out + ch } } }')
+    L.push('  gui.round_rect(c, x - 1, y - 1, w + 2, h + 2, 7, foc ? th.accent : th.border); gui.round_rect(c, x, y, w, h, 6, th.bg)')
+    L.push('  max_ch = (w - 22) // 12; if max_ch < 1 { max_ch = 1 }; vis = len(out) > max_ch ? out.slice(len(out) - max_ch, len(out)) : out')
+    L.push('  ty = y + (h - 14) // 2; if foc and sel and len(vis) > 0 { sw = len(vis) * 12; if sw > w - 18 { sw = w - 18 }; gui.rect_alpha(c, x + 9, ty - 2, sw + 2, 18, th.accent, 130) }')
+    L.push('  gui.text(c, x + 10, ty, vis, th.text, 2); if foc and not sel { cx = x + 10 + len(vis) * 12; if cx < x + w - 8 { gui.rect(c, cx, ty - 1, 2, 16, th.accent) } }')
+    L.push('  return {"text": out, "focused": foc, "sel_all": sel}')
+    L.push('}')
+    L.push('fn std_ui_tabs(c: int, ev, x: int, y: int, w: int, labels: list, active: int, th) -> int {')
+    L.push('  n = len(labels); if n == 0 { return 0 }; cur = active; if cur < 0 or cur >= n { cur = 0 }; tw = w // n; mx = ev.get("mx", -1); my = ev.get("my", -1); clk = ev.get("clicked", false)')
+    L.push('  gui.round_rect(c, x, y, w, 34, 8, th.bg); i = 0')
+    L.push('  while i < n { tx = x + i * tw; if clk and mx >= tx and mx < tx + tw and my >= y and my < y + 34 { cur = i }; if i == cur { gui.round_rect(c, tx + 3, y + 3, tw - 6, 28, 6, th.accent) }; lbl = str(labels[i]); lx = tx + (tw - len(lbl) * 6) // 2; if lx < tx + 6 { lx = tx + 6 }; gui.text(c, lx, y + 13, lbl, i == cur ? th.btn_text : th.muted, 1); i += 1 }')
+    L.push('  return cur')
+    L.push('}')
+    L.push('fn std_ui_vstack(x: int, y: int, gap: int) { return {"x": x, "y": y, "gap": gap} }')
+    L.push('fn std_ui_next_y(ly, h: int) -> int { cur = ly.y; ly.y = cur + h + ly.gap; return cur }')
+    L.push('fn std_ui_label(c: int, x: int, y: int, txt: str, sc: int, th) { gui.text(c, x, y, txt, th.text, sc); return nil }')
+    L.push('fn std_ui_button(c: int, ev, x: int, y: int, w: int, h: int, label: str, th) -> bool {')
+    L.push('  mx = ev.get("mx", -1); my = ev.get("my", -1); hov = mx >= x and mx < x + w and my >= y and my < y + h; clk = hov and ev.get("clicked", false)')
+    L.push('  col = th.accent; if hov and ev.get("down", false) { col = th.accent_active } else if hov { col = th.accent_hover }')
+    L.push('  gui.rect_alpha(c, x + 2, y + 3, w, h, 0x000000, 60); gui.round_rect(c, x, y, w, h, 8, col)')
+    L.push('  tx = x + (w - len(label) * 12) // 2; ty = y + (h - 14) // 2; if tx < x + 6 { tx = x + 6 }; gui.text(c, tx, ty, label, th.btn_text, 2); return clk')
+    L.push('}')
+    L.push('fn std_ui_checkbox(c: int, ev, x: int, y: int, label: str, checked: bool, th) -> bool {')
+    L.push('  mx = ev.get("mx", -1); my = ev.get("my", -1); hov = mx >= x and mx < x + 28 + len(label) * 12 and my >= y and my < y + 24')
+    L.push('  out = checked; if hov and ev.get("clicked", false) { out = not checked }')
+    L.push('  gui.round_rect(c, x, y, 22, 22, 5, out ? th.accent : th.border)')
+    L.push('  if out { gui.round_rect(c, x + 5, y + 5, 12, 12, 3, th.btn_text) } else { gui.round_rect(c, x + 3, y + 3, 16, 16, 3, th.panel) }')
+    L.push('  gui.text(c, x + 30, y + 4, label, th.text, 2); return out')
+    L.push('}')
+    L.push('fn std_ui_slider(c: int, ev, x: int, y: int, w: int, val: int, min_v: int, max_v: int, th) -> int {')
+    L.push('  cur = val; if cur < min_v { cur = min_v }; if cur > max_v { cur = max_v }')
+    L.push('  mx = ev.get("mx", -1); my = ev.get("my", -1)')
+    L.push('  if ev.get("down", false) and mx >= x - 8 and mx <= x + w + 8 and my >= y - 10 and my <= y + 22 { rel = mx - x; if rel < 0 { rel = 0 }; if rel > w { rel = w }; span = max_v - min_v; if span > 0 { cur = min_v + (rel * span) // w } }')
+    L.push('  span = max_v - min_v; fill_w = span > 0 ? ((cur - min_v) * w) // span : 0')
+    L.push('  gui.round_rect(c, x, y + 6, w, 8, 4, th.track); if fill_w > 0 { gui.round_rect(c, x, y + 6, fill_w, 8, 4, th.accent) }')
+    L.push('  gui.circle(c, x + fill_w, y + 10, 9, th.btn_text); gui.circle(c, x + fill_w, y + 10, 6, th.accent); return cur')
+    L.push('}')
+    L.push('fn std_ui_progress(c: int, x: int, y: int, w: int, h: int, pct: int, th) {')
+    L.push('  p = pct; if p < 0 { p = 0 }; if p > 100 { p = 100 }; gui.round_rect(c, x, y, w, h, h // 2, th.track)')
+    L.push('  fw = (p * w) // 100; if fw > 0 { gui.round_rect(c, x, y, fw, h, h // 2, th.success) }; return nil')
+    L.push('}')
+    L.push('fn std_ui_titlebar(c: int, win: int, ev, w: int, title: str, th) -> bool {')
+    L.push('  h = 36; mx = ev.get("mx", -1); my = ev.get("my", -1); clk = ev.get("clicked", false)')
+    L.push('  gui.rect(c, 0, 0, w, h, th.panel); gui.rect(c, 0, h - 1, w, 1, th.border)')
+    L.push('  gui.rect(c, 10, 8, 20, 20, th.accent); gui.draw_text(c, 15, 11, "E", 0xFFFFFF, 13, 2)')
+    L.push('  gui.draw_text(c, 38, 10, title, th.text, 13, 2)')
+    L.push('  cx_min = w - 138; cx_max = w - 92; cx_cls = w - 46')
+    L.push('  h_min = mx >= cx_min and mx < cx_min + 46 and my >= 0 and my < h')
+    L.push('  h_max = mx >= cx_max and mx < cx_max + 46 and my >= 0 and my < h')
+    L.push('  h_cls = mx >= cx_cls and mx < cx_cls + 46 and my >= 0 and my < h')
+    L.push('  if h_min { gui.rect(c, cx_min, 0, 46, h - 1, th.border) }; gui.rect(c, cx_min + 18, 18, 10, 1, th.text)')
+    L.push('  if h_max { gui.rect(c, cx_max, 0, 46, h - 1, th.border) }; gui.rect(c, cx_max + 18, 13, 10, 1, th.text); gui.rect(c, cx_max + 18, 22, 10, 1, th.text); gui.rect(c, cx_max + 18, 13, 1, 10, th.text); gui.rect(c, cx_max + 27, 13, 1, 10, th.text)')
+    L.push('  if h_cls { gui.rect(c, cx_cls, 0, 46, h - 1, 0xE81123) }; cfg = h_cls ? 0xFFFFFF : th.text')
+    L.push('  gui.line(c, cx_cls + 18, 13, cx_cls + 27, 22, cfg); gui.line(c, cx_cls + 27, 13, cx_cls + 18, 22, cfg)')
+    L.push('  if clk { if h_cls { return true }; if h_min and win >= 0 { gui.win_minimize(win) } else if h_max and win >= 0 { gui.win_maximize(win) } else if win >= 0 and my >= 0 and my < h and mx < cx_min { gui.win_drag(win, 0) } }')
+    L.push('  return false')
+    L.push('}')
+    return L.join("\n")
+}

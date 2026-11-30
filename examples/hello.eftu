@@ -1,0 +1,8 @@
+# EftuScript - İlk Merhaba
+# Ruby kadar yazılımcı dostu, Python & Lua kadar kolay!
+
+print("Merhaba Eftu")
+11.times { print("Merhaba EftuScript!") }
+
+
+

@@ -1,0 +1,111 @@
+# EftuScript v0.9.0 — Turbo Bytecode VM + AOT + Bundle Equivalence Test
+
+const BASE = 40
+
+fn fib(n: int) -> int {
+    if n <= 1 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+
+fn add_base(x: int) -> int {
+    return x + BASE
+}
+
+fn sieve_count(limit: int) -> int {
+    flags = []
+    i = 0
+    while i <= limit {
+        flags.push(1)
+        i += 1
+    }
+    flags[0] = 0
+    flags[1] = 0
+    p = 2
+    while p * p <= limit {
+        if flags[p] == 1 {
+            j = p * p
+            while j <= limit {
+                flags[j] = 0
+                j += p
+            }
+        }
+        p += 1
+    }
+    cnt = 0
+    for f in flags {
+        if f == 1 { cnt += 1 }
+    }
+    return cnt
+}
+
+t0 = time.ms()
+
+# 1. Recursion & globals
+assert(fib(22) == 17711, "fib(22)")
+assert(add_base(2) == 42, "global const read")
+
+# 2. Hot integer loop (super-instructions OP_LINC + OP_LADD_LOC)
+sum = 0
+i = 1
+while i <= 50000 {
+    sum += i
+    i += 1
+}
+assert(sum == 1250025000, "loop sum 50k")
+
+# 3. Array indexing & sieve (25 primes <= 100, 168 primes <= 1000)
+assert(sieve_count(100) == 25, "sieve 100")
+assert(sieve_count(1000) == 168, "sieve 1000")
+
+# 4. Range loops + break / continue + times
+rsum = 0
+for k in 1..10 {
+    if k == 3 { continue }
+    if k == 9 { break }
+    rsum += k
+}
+assert(rsum == 33, "range break/continue")
+esum = 0
+for k in 0..<5 { esum += k }
+assert(esum == 10, "exclusive range")
+
+tsum = 0
+6.times { |idx| tsum += idx }
+assert(tsum == 15, "times block")
+
+# 5. Strings (O(1) SDS += and list.join)
+s = ""
+parts = []
+k = 0
+while k < 100 {
+    s += "ab"
+    parts.push("x")
+    k += 1
+}
+assert(len(s) == 200, "string += length")
+assert(len(parts.join("-")) == 199, "list.join length")
+
+# 6. Maps, properties, JSON & Math
+m = {"name": "eftu", "ver": 9}
+m.fast = true
+assert(m.has("fast") and m.fast == true, "map prop set/has")
+assert(m["name"] == "eftu" and m.ver == 9, "map index/prop")
+enc = json.encode({"a": [1, 2, 3], "ok": true})
+dec = json.decode(enc)
+assert(dec.ok == true and dec.a[2] == 3, "json roundtrip")
+
+assert(math.abs(-7) == 7, "math.abs")
+assert(math.sqrt(81) == 9.0, "math.sqrt")
+assert(math.min(3, 9) == 3 and math.max(3, 9) == 9, "math.min/max")
+assert(math.pow(2, 10) == 1024.0, "math.pow")
+assert(math.clamp(15, 0, 10) == 10, "math.clamp")
+
+# 7. Bitwise, ternary, short-circuit, unary
+assert(((1 << 5) | 3) == 35, "bitwise")
+assert((10 > 5 ? 100 : 200) == 100, "ternary")
+assert((false and (1 / 0 == 0)) == false, "short-circuit and")
+assert((true or (1 / 0 == 0)) == true, "short-circuit or")
+assert(-(-7) == 7 and not false, "unary")
+
+dt = time.ms() - t0
+print("ALL v0.9.0 TURBO BYTECODE VM TESTS PASSED! (" + str(dt) + " ms)")
