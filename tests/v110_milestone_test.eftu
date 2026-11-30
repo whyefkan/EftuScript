@@ -71,6 +71,12 @@ assert(a_top > 0 and lo_top == 0, "true lowercase vs uppercase glyphs")
 assert(gui.resize(c, 640, 480) == true, "gui.resize")
 assert(gui.mem_stats().bytes == 640 * 480 * 4, "gui.resize exact byte tracking")
 
+# Smooth TrueType draw_text & text_w measurement
+tw_m = gui.text_w("Merhaba EftuScript!", 14, 0)
+assert(tw_m > 40, "gui.text_w positive width")
+dw = gui.draw_text(c, 20, 20, "Merhaba ÇĞIÖŞÜ!", 0xFFFFFF, 16, 2)
+assert(dw > 40, "gui.draw_text rendered")
+
 # 8. Zero memory leaks
 assert(gui.free(c) == true, "canvas free")
 ms = gui.mem_stats()

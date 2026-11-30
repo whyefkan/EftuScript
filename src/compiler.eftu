@@ -624,6 +624,8 @@ fn emit_call(e, ctx) -> str {
                 if m == "cpus" { return "ef_os_cpus()" }
                 if m == "self_bundle" { return "ef_os_self_bundle()" }
                 if m == "create_bundle" { return "ef_os_create_bundle(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "exe_dir" { return "ef_os_exe_dir()" }
+                if m == "extract_payload" { return "ef_os_extract_payload(" + emit_expr(e.args[0], ctx) + ")" }
                 if m == "exec_bc" { return "ef_bc_exec(" + emit_expr(e.args[0], ctx) + ")" }
             }
             if mod == "cache" {
@@ -753,6 +755,7 @@ fn emit_call(e, ctx) -> str {
                 if m == "vstack" { return "ef_fn_std_ui_vstack(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ")" }
                 if m == "next_y" { return "ef_fn_std_ui_next_y(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
                 if m == "tabs" { return "ef_fn_std_ui_tabs(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ", " + emit_expr(e.args[6], ctx) + ", " + emit_expr(e.args[7], ctx) + ")" }
+                if m == "titlebar" { return "ef_fn_std_ui_titlebar(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ")" }
             }
             if mod == "gui" {
                 if m == "canvas" { return "ef_gui_canvas(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
@@ -769,6 +772,16 @@ fn emit_call(e, ctx) -> str {
                     sc = len(e.args) >= 6 ? emit_expr(e.args[5], ctx) : "ev_int(1)"
                     return "ef_gui_text(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + sc + ")"
                 }
+                if m == "draw_text" {
+                    sz = len(e.args) >= 6 ? emit_expr(e.args[5], ctx) : "ev_int(14)"
+                    st = len(e.args) >= 7 ? emit_expr(e.args[6], ctx) : "ev_int(0)"
+                    return "ef_gui_draw_text(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + sz + ", " + st + ")"
+                }
+                if m == "text_w" {
+                    sz = len(e.args) >= 2 ? emit_expr(e.args[1], ctx) : "ev_int(14)"
+                    st = len(e.args) >= 3 ? emit_expr(e.args[2], ctx) : "ev_int(0)"
+                    return "ef_gui_text_w(" + emit_expr(e.args[0], ctx) + ", " + sz + ", " + st + ")"
+                }
                 if m == "save_ppm" { return "ef_gui_save_ppm(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
                 if m == "rect_alpha" { return "ef_gui_rect_alpha(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ", " + emit_expr(e.args[6], ctx) + ")" }
                 if m == "mem_stats" { return "ef_gui_mem_stats()" }
@@ -777,6 +790,24 @@ fn emit_call(e, ctx) -> str {
                 if m == "poll" { return "ef_gui_poll(" + emit_expr(e.args[0], ctx) + ")" }
                 if m == "is_open" { return "ef_gui_is_open(" + emit_expr(e.args[0], ctx) + ")" }
                 if m == "close" { return "ef_gui_close(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "set_frameless" { return "ef_gui_set_frameless(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "win_minimize" { return "ef_gui_win_minimize(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "win_maximize" { return "ef_gui_win_maximize(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "win_drag" {
+                    md = len(e.args) >= 2 ? emit_expr(e.args[1], ctx) : "ev_int(0)"
+                    return "ef_gui_win_drag(" + emit_expr(e.args[0], ctx) + ", " + md + ")"
+                }
+                if m == "open_file_dialog" {
+                    tt = len(e.args) >= 1 ? emit_expr(e.args[0], ctx) : "ev_lit(\"Dosya Ac\")"
+                    return "ef_gui_open_file_dialog(" + tt + ")"
+                }
+                if m == "save_file_dialog" {
+                    tt = len(e.args) >= 1 ? emit_expr(e.args[0], ctx) : "ev_lit(\"Farkli Kaydet\")"
+                    df = len(e.args) >= 2 ? emit_expr(e.args[1], ctx) : "ev_lit(\"yeni.eftu\")"
+                    return "ef_gui_save_file_dialog(" + tt + ", " + df + ")"
+                }
+                if m == "clip_set" { return "ef_gui_clip_set(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "clip_get" { return "ef_gui_clip_get()" }
             }
             if mod == "task" {
                 if m == "spawn" { return "ef_task_spawn(ef_fn_" + e.args[0].name + ")" }
@@ -966,13 +997,23 @@ fn is_pure_int_expr(e, locals, fn_name: str, np: int) -> bool {
     return false
 }
 
+fn expr_is_bool_op(e) -> bool {
+    if e == nil { return false }
+    if e.kind == "Unary" and e.op == "not" { return true }
+    if e.kind == "Binary" {
+        op = e.op
+        return op == "==" or op == "!=" or op == "<" or op == "<=" or op == ">" or op == ">=" or op == "and" or op == "or"
+    }
+    return false
+}
+
 fn is_pure_int_stmts(stmts: list, locals, fn_name: str, np: int) -> bool {
     for s in stmts {
         k = s.kind
         if k == "Assign" {
             if s.op != "=" and s.op != "+=" and s.op != "-=" and s.op != "*=" { return false }
             if not locals.has(s.name) { return false }
-            if not is_pure_int_expr(s.value, locals, fn_name, np) { return false }
+            if expr_is_bool_op(s.value) or not is_pure_int_expr(s.value, locals, fn_name, np) { return false }
         } else if k == "If" {
             if not is_pure_int_expr(s.cond, locals, fn_name, np) { return false }
             if not is_pure_int_stmts(s.then, locals, fn_name, np) { return false }
@@ -981,7 +1022,7 @@ fn is_pure_int_stmts(stmts: list, locals, fn_name: str, np: int) -> bool {
             if not is_pure_int_expr(s.cond, locals, fn_name, np) { return false }
             if not is_pure_int_stmts(s.body, locals, fn_name, np) { return false }
         } else if k == "Return" {
-            if s.value == nil or not is_pure_int_expr(s.value, locals, fn_name, np) { return false }
+            if s.value == nil or expr_is_bool_op(s.value) or not is_pure_int_expr(s.value, locals, fn_name, np) { return false }
         } else if k == "Break" or k == "Continue" {
             # ok
         } else {

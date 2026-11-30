@@ -1,0 +1,110 @@
+# EftuScript v1.1.0 Deep Infrastructure Audit & Stress Test (VM + AOT)
+
+# 1. Aliased String Immutability & Self-Concat (No UAF / No Alias Corruption)
+a = "mer" + "haba"
+b = a
+a += " dunya"
+assert(b == "merhaba", "aliased string b must stay immutable")
+assert(a == "merhaba dunya", "a must have concatenated value")
+
+s = "ab" + "c"
+s += s
+assert(s == "abcabc", "self-concat s += s must not UAF")
+
+# 2. Lexicographical String Comparisons (<, <=, >, >=)
+assert("apple" < "banana", "string <")
+assert("banana" > "apple", "string >")
+assert("abc" <= "abc" and "abc" >= "abc", "string <=/>=")
+assert(not ("zebra" < "apple"), "string not <")
+
+# 3. Overflow Guards on Repeat Operators (str * n, list * n)
+caught_str_ovf = false
+try {
+    bad = "abcd" * 999999999
+} catch e {
+    caught_str_ovf = str(e).contains("too large")
+}
+assert(caught_str_ovf, "str * huge must throw cleanly")
+
+caught_list_ovf = false
+try {
+    badl = [1, 2, 3] * 999999999
+} catch e {
+    caught_list_ovf = str(e).contains("too large")
+}
+assert(caught_list_ovf, "list * huge must throw cleanly")
+
+# 4. Bitwise & Shift UB Guards
+assert((1 << 64) == 0, "shl >= 64 safe")
+assert((1 << -3) == 0, "shl < 0 safe")
+assert((32 >> 2) == 8, "shr normal")
+assert((-8 >> 64) == -1, "shr negative >= 64 safe")
+caught_bit = false
+try {
+    x = "abc" & 1
+} catch e {
+    caught_bit = str(e).contains("expects ints")
+}
+assert(caught_bit, "bitwise on non-int must throw")
+
+# 5. Rich Diagnostic Messages Verification
+caught_oob = ""
+try { v = [10, 20, 30][99] } catch e { caught_oob = str(e) }
+assert(caught_oob.contains("99") and caught_oob.contains("len=3"), "list OOB shows index and len: " + caught_oob)
+
+caught_soob = ""
+try { v = "abc"[50] } catch e { caught_soob = str(e) }
+assert(caught_soob.contains("50") and caught_soob.contains("len=3"), "str OOB shows index and len: " + caught_soob)
+
+caught_add = ""
+try { v = "hello" + 42 } catch e { caught_add = str(e) }
+assert(caught_add.contains("str") and caught_add.contains("int"), "+ error shows types: " + caught_add)
+
+caught_call = ""
+try { n = 123; n() } catch e { caught_call = str(e) }
+assert(caught_call.contains("int") and caught_call.contains("not callable"), "call error shows type: " + caught_call)
+
+caught_fs = ""
+try { fs.read("/tmp/__no_such_eftu_audit_file__") } catch e { caught_fs = str(e) }
+assert(caught_fs.contains("__no_such_eftu_audit_file__"), "fs.read error shows path: " + caught_fs)
+
+caught_trim = ""
+try { v = 99; v.trim() } catch e { caught_trim = str(e) }
+assert(caught_trim.contains("int"), "trim error shows type: " + caught_trim)
+
+# 6. fs.exists on Directory & Missing File
+assert(fs.exists("/tmp") == true, "fs.exists must return true for directory")
+assert(fs.exists("/tmp/__no_such_eftu_audit_file__") == false, "fs.exists false for missing")
+
+# 7. Fast-Path String Ops & Pre-Allocated list.sorted
+assert("hello world".starts_with("hello") and "hello world".ends_with("world"), "starts/ends_with")
+assert("  abc  ".trim() == "abc", "trim")
+assert("hello".replace("xyz", "123") == "hello", "replace no-match fast path")
+assert("a-b-c".replace("-", "::") == "a::b::c", "replace multi-match")
+assert([5, 1, 4, 2, 3].sort() == [1, 2, 3, 4, 5], "sort pre-alloc")
+
+# 8. High-Churn GC + Map + List + String Stress (5,000 iterations)
+m = {}
+acc = 0
+i = 0
+while i < 5000 {
+    k = "k_" + str(i % 200)
+    m[k] = i
+    if i % 50 == 0 {
+        tmp = [i, i + 1, i + 2]
+        acc += tmp.sum()
+    }
+    i += 1
+}
+assert(len(m) == 200, "map tombstone/overwrite stability under 5k churn")
+assert(acc > 0, "stress accumulator valid")
+
+# 9. Boolean-returning helper must return real bool (not int 0) in AOT!
+fn test_in_rect(mx, my, x, y, w, h) {
+    return mx >= x and mx < x + w and my >= y and my < y + h
+}
+assert(typeof(test_in_rect(800, 500, 1034, 0, 46, 35)) == "bool", "in_rect must return bool")
+assert(not test_in_rect(800, 500, 1034, 0, 46, 35), "in_rect false must be falsy")
+assert(test_in_rect(1040, 10, 1034, 0, 46, 35), "in_rect true must be truthy")
+
+print("✓ Deep Infrastructure Audit & Stress Test PASSED (all 9 sections)!")

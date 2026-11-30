@@ -12,3 +12,6 @@ fn square(n: int) -> int = n * n
 nums = [1, 2, 3, 4]
 squares = nums.map { |x| square(x) }
 print("Squares:", squares)
+
+
+

@@ -66,6 +66,13 @@ fn parse_block(p) {
 }
 
 fn parse_stmt(p) {
+    ln = cur(p).line
+    node = parse_stmt_inner(p)
+    if typeof(node) == "map" { node["line"] = ln }
+    return node
+}
+
+fn parse_stmt_inner(p) {
     t = cur(p)
     if t.kind == "IMPORT" {
         advance(p)

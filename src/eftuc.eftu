@@ -168,8 +168,32 @@ fn extract_line_num(err: str) -> int {
 }
 
 fn suggest_help(err: str) -> str {
+    if err.contains("undefined variable 'null'") {
+        return "use 'nil' instead of 'null' in EftuScript"
+    }
+    if err.contains("undefined variable 'range'") {
+        return "use 'for i in 0..n' (inclusive) or a 'while' loop instead of range()"
+    }
     if err.contains("undefined variable") {
         return "check variable spelling or assign it before use (e.g. x = 10)"
+    }
+    if err.contains("unexpected char '!'") {
+        return "use 'not' instead of '!' for logical negation (e.g. if not ok)"
+    }
+    if err.contains("BIT_AND") or err.contains("BIT_OR") {
+        return "use 'and' / 'or' instead of '&&' / '||' for boolean logic"
+    }
+    if err.contains("cannot apply '+'") {
+        return 'convert numbers with str(x) before concatenating with strings (e.g. "val: " + str(x))'
+    }
+    if err.contains("out of bounds") {
+        return "valid indices are 0..len-1 (or negative indices -1..-len from the end)"
+    }
+    if err.contains("is not callable") {
+        return "make sure you are calling a function (check if a variable shadowed its name)"
+    }
+    if err.contains("fs.read failed") {
+        return "check that the file exists and the path is spelled correctly"
     }
     if err.contains("expected RPAREN") {
         return "you may be missing a closing ')' or a ',' between arguments"
@@ -293,6 +317,7 @@ if mode == "--help" or mode == "-h" {
     print("  eftu build --native <file.eftu> <output>   Compile directly to x86_64 ELF64 (0% C / 0% GCC / 0% libc!)")
     print("  eftu build --aot <file.eftu> <output>      Compile maximum-speed AOT binary (http.serve/threads)")
     print("  eftu build --lib <file.eftu> <out.so>      Build C/C++/Engine library + Lua-style EftuVM .h")
+    print("  eftu build --installer <file.eftu> <Name>  Generate branded GUI EftuScript Installer (<Name>-Setup)")
     print("  eftu package <file.eftu> <app_name> [dir]  Package standalone app + native OS installer (0% GCC!)")
     print("  eftu doctor                                Check system capabilities & zero-dep status")
     print("  eftu test <file.eftu>                      Run test file (Zero-GCC instant)")
@@ -404,8 +429,55 @@ if mode == "init" {
     short_name = path.base(pname)
     fs.mkdir(pname)
     fs.write(pname + "/eftu.toml", "name = \"" + short_name + "\"\nversion = \"0.1.0\"\nentry = \"main.eftu\"\n")
-    fs.write(pname + "/main.eftu", "# " + short_name + " — EftuScript Project\n\nname = \"" + short_name + "\"\nlog.info(\"Hello from \" + name + \"!\")\n")
-    print(cli.color("✓ Created EftuScript project: ", "green") + pname + "/ (" + short_name + ")")
+    fs.write(pname + "/main.eftu", "# " + short_name + " — EftuScript Project\n\nname = \"" + short_name + "\"\nprint(\"Merhaba \" + name + \"!\")\n")
+    fs.write(pname + "/.gitignore", "dist/\n*.eftu.c\n")
+    print(cli.color("✓ Created EftuScript project: ", "green") + pname + "/ (eftu.toml, main.eftu, .gitignore)")
+    print("  Next: cd " + pname + " && eftu main.eftu  (or: eftu ide main.eftu)")
+    sys.exit(0)
+}
+
+if mode == "ide" {
+    ide_path = ""
+    cands = ["examples/eftu_ide.eftu", "/home/efkanki/Desktop/EftuScript/examples/eftu_ide.eftu", "/usr/local/share/eftuscript/eftu_ide.eftu"]
+    for cp in cands {
+        if ide_path == "" and fs.exists(cp) { ide_path = cp }
+    }
+    if ide_path == "" {
+        print(cli.color("error[E001]", "red") + ": EftuIDE (examples/eftu_ide.eftu) not found")
+        sys.exit(1)
+    }
+    ide_args = len(args) > 1 ? args.slice(1, len(args)) : []
+    # Fast Native AOT cache for 60+ FPS butter-smooth IDE!
+    cache_bin = sys.os() == "windows" ? "/tmp/eftu_ide_native.exe" : "/tmp/eftu_ide_native"
+    cache_sz  = "/tmp/eftu_ide_native.sz"
+    cur_sz = str(fs.size(ide_path))
+    need_build = (not fs.exists(cache_bin)) or (not fs.exists(cache_sz)) or (fs.read(cache_sz).trim() != cur_sz)
+    cc = detect_cc()
+    if cc != "" {
+        if need_build {
+            tmp_c = cache_bin + ".c"
+            try {
+                fs.write(tmp_c, compile_file(ide_path))
+                br = sys.exec(cc + " -O2 -w \"" + tmp_c + "\" " + cc_link_flags() + " -o \"" + cache_bin + "\"")
+                fs.remove(tmp_c)
+                if br.ok { fs.write(cache_sz, cur_sz) }
+            } catch err { if fs.exists(tmp_c) { fs.remove(tmp_c) } }
+        }
+        if fs.exists(cache_bin) {
+            qargs = []
+            for ia in ide_args { qargs.push("\"" + ia + "\"") }
+            rr = sys.exec("\"" + cache_bin + "\" " + qargs.join(" "))
+            sys.exit(rr.code)
+        }
+    }
+    ide_src = fs.read(ide_path)
+    try {
+        env = vm_new_env(nil)
+        vm_run_file_prog(parse(tokenize(ide_src)), env, dir_of(ide_path), ide_args)
+    } catch err {
+        report_error("E001", err, ide_path, ide_src)
+        sys.exit(1)
+    }
     sys.exit(0)
 }
 
@@ -534,6 +606,82 @@ if mode == "test" {
 }
 
 if mode == "build" {
+    if len(args) >= 4 and args[1] == "--installer" {
+        src_path = args[2]
+        app_name = args[3]
+        is_w = sys.os() == "windows"
+        cc = detect_cc()
+        if cc == "" { print(cli.color("error[E012]", "red") + ": --installer requires a C compiler (cc/gcc/clang)"); sys.exit(1) }
+        out_dir = "dist/" + app_name + "-Installer"
+        fs.mkdir("dist")
+        fs.mkdir(out_dir)
+        app_bin = out_dir + "/" + (is_w ? (app_name + ".exe") : app_name)
+        tmp_c = app_bin + ".c"
+        src = ""
+        try {
+            src = fs.read(src_path)
+            fs.write(tmp_c, compile_file(src_path))
+        } catch err {
+            report_error("E010", err, src_path, src)
+            sys.exit(1)
+        }
+        r1 = sys.exec(cc + " -O2 -w \"" + tmp_c + "\" " + cc_link_flags() + " -o \"" + app_bin + "\"")
+        fs.remove(tmp_c)
+        if not r1.ok { print(cli.color("error[E012]", "red") + ": app build failed!"); sys.exit(1) }
+
+        # Generate branded modern GUI EftuScript Installer for <app_name>
+        inst_src = [
+            'fn in_r(mx, my, x, y, w, h) { return mx >= x and mx < x + w and my >= y and my < y + h }',
+            'fn box(c, x, y, w, h, col) { gui.rect(c, x, y, w, 1, col); gui.rect(c, x, y + h - 1, w, 1, col); gui.rect(c, x, y, 1, h, col); gui.rect(c, x + w - 1, y, 1, h, col) }',
+            'fn btn(c, x, y, w, h, lbl, bg, hov, fg, mx, my) { hv = in_r(mx, my, x, y, w, h); gui.rect(c, x, y, w, h, hv ? hov : bg); tw = gui.text_w(lbl, 12, 2); gui.draw_text(c, x + (w - tw) / 2, y + (h - 12) / 2 - 1, lbl, fg, 12, 2); return hv }',
+            'fn main() {',
+            '  app = "' + app_name + '"; W = 540; H = 340; c = gui.canvas(W, H)',
+            '  is_w = sys.os() == "windows"; hm = env.get(is_w ? "LOCALAPPDATA" : "HOME"); if hm == "" { hm = "/tmp" }',
+            '  dest = is_w ? (hm + "\\\\" + app) : (hm + "/.local/bin"); bname = is_w ? (app + ".exe") : app',
+            '  win = gui.window(app + " — EftuScript Installer", W, H); if win < 0 { return 1 }',
+            '  st = 0; run = true',
+            '  while run {',
+            '    ev = gui.poll(win); if not ev.open { break }; mx = ev.mx; my = ev.my; clk = ev.clicked',
+            '    gui.clear(c, 0x1E1E1E); gui.rect(c, 0, 0, W, 38, 0x252526); gui.rect(c, 0, 37, W, 1, 0x3E3E42)',
+            '    gui.rect(c, 12, 9, 20, 20, 0x007ACC); gui.draw_text(c, 17, 12, "E", 0xFFFFFF, 13, 2)',
+            '    gui.draw_text(c, 40, 11, app + "  —  EftuScript Installer", 0xFFFFFF, 13, 2)',
+            '    hc = in_r(mx, my, W - 46, 0, 46, 37); if hc { gui.rect(c, W - 46, 0, 46, 37, 0xE81123) }',
+            '    gui.line(c, W - 28, 14, W - 19, 23, 0xFFFFFF); gui.line(c, W - 19, 14, W - 28, 23, 0xFFFFFF)',
+            '    if clk { if hc { break }; if in_r(mx, my, 0, 0, W - 46, 38) { gui.win_drag(win, 0) } }',
+            '    gui.draw_text(c, 28, 64, "Install " + app, 0xFFFFFF, 18, 2)',
+            '    gui.draw_text(c, 28, 92, "Powered by EftuScript Installer  •  Zero dependencies", 0x9A9A9A, 12, 0)',
+            '    gui.draw_text(c, 28, 132, "Install Location: " + dest, 0xD4D4D4, 12, 1)',
+            '    if st == 0 {',
+            '      bi = btn(c, W - 144, H - 52, 116, 32, "Install Now", 0x007ACC, 0x1177BB, 0xFFFFFF, mx, my)',
+            '      bc = btn(c, W - 248, H - 52, 92, 32, "Cancel", 0x3C3C3C, 0x4B4B4B, 0xD4D4D4, mx, my)',
+            '      if clk { if bc { break }; if bi { fs.mkdir(dest); sd = os.exe_dir(); sb = is_w ? (sd + "\\\\" + bname) : (sd + "/" + bname); if fs.exists(sb) { if is_w { fs.write_bytes(dest + "\\\\" + bname, fs.read_bytes(sb)) } else { sys.exec("install -m 755 " + sb + " " + dest + "/" + bname) } }; st = 1 } }',
+            '    } else {',
+            '      gui.draw_text(c, 28, 178, "✓ " + app + " installed successfully!", 0x4EC9B0, 14, 2)',
+            '      bl = btn(c, W - 144, H - 52, 116, 32, "Launch", 0x007ACC, 0x1177BB, 0xFFFFFF, mx, my)',
+            '      bf = btn(c, W - 248, H - 52, 92, 32, "Finish", 0x3C3C3C, 0x4B4B4B, 0xD4D4D4, mx, my)',
+            '      if clk { if bf { break }; if bl { if is_w { sys.exec("start " + dest + "\\\\" + bname) } else { sys.exec(dest + "/" + bname + " >/dev/null 2>&1 &") }; break } }',
+            '    }',
+            '    box(c, 0, 0, W, H, 0x007ACC); gui.present(win, c); time.sleep(12)',
+            '  }',
+            '  gui.close(win); gui.free(c)',
+            '}',
+            'main()'
+        ]
+        setup_eftu = out_dir + "/_setup_tmp.eftu"
+        setup_c = out_dir + "/_setup_tmp.c"
+        setup_bin = out_dir + "/" + app_name + (is_w ? "-Setup.exe" : "-Setup")
+        fs.write(setup_eftu, inst_src.join("\n") + "\n")
+        fs.write(setup_c, compile_file(setup_eftu))
+        wflag = is_w ? "-mwindows " : ""
+        r2 = sys.exec(cc + " -O2 -w " + wflag + "\"" + setup_c + "\" " + cc_link_flags() + " -o \"" + setup_bin + "\"")
+        fs.remove(setup_eftu)
+        fs.remove(setup_c)
+        if not r2.ok { print(cli.color("error[E012]", "red") + ": installer compile failed!"); sys.exit(1) }
+        print(cli.color("✓ Built EftuScript Installer: ", "green") + setup_bin)
+        print("  Package folder: " + out_dir + "/")
+        sys.exit(0)
+    }
+
     if len(args) >= 4 and args[1] == "--native" {
         src_path = args[2]
         out_path = args[3]

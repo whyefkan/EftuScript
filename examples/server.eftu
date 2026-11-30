@@ -12,3 +12,5 @@ fn handle(req) {
 
 print(cli.color("EftuScript HTTP Sunucusu http://127.0.0.1:8080 üzerinde çalışıyor...", "green"))
 http.serve(8080, handle)
+
+

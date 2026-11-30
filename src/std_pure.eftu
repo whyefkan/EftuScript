@@ -354,6 +354,42 @@ fn std_ui_input(c: int, ev, x: int, y: int, w: int, h: int, txt: str, fstate, th
     return {"text": out, "focused": foc, "sel_all": sel}
 }
 
+fn std_ui_titlebar(c: int, win: int, ev, w: int, title: str, th) -> bool {
+    h = 36
+    mx = ev.get("mx", -1)
+    my = ev.get("my", -1)
+    clk = ev.get("clicked", false)
+    gui.rect(c, 0, 0, w, h, th.panel)
+    gui.rect(c, 0, h - 1, w, 1, th.border)
+    gui.rect(c, 10, 8, 20, 20, th.accent)
+    gui.draw_text(c, 15, 11, "E", 0xFFFFFF, 13, 2)
+    gui.draw_text(c, 38, 10, title, th.text, 13, 2)
+    cx_min = w - 138
+    cx_max = w - 92
+    cx_cls = w - 46
+    h_min = mx >= cx_min and mx < cx_min + 46 and my >= 0 and my < h
+    h_max = mx >= cx_max and mx < cx_max + 46 and my >= 0 and my < h
+    h_cls = mx >= cx_cls and mx < cx_cls + 46 and my >= 0 and my < h
+    if h_min { gui.rect(c, cx_min, 0, 46, h - 1, th.border) }
+    gui.rect(c, cx_min + 18, 18, 10, 1, th.text)
+    if h_max { gui.rect(c, cx_max, 0, 46, h - 1, th.border) }
+    gui.rect(c, cx_max + 18, 13, 10, 1, th.text)
+    gui.rect(c, cx_max + 18, 22, 10, 1, th.text)
+    gui.rect(c, cx_max + 18, 13, 1, 10, th.text)
+    gui.rect(c, cx_max + 27, 13, 1, 10, th.text)
+    if h_cls { gui.rect(c, cx_cls, 0, 46, h - 1, 0xE81123) }
+    cfg = h_cls ? 0xFFFFFF : th.text
+    gui.line(c, cx_cls + 18, 13, cx_cls + 27, 22, cfg)
+    gui.line(c, cx_cls + 27, 13, cx_cls + 18, 22, cfg)
+    if clk {
+        if h_cls { return true }
+        if h_min and win >= 0 { gui.win_minimize(win) }
+        else if h_max and win >= 0 { gui.win_maximize(win) }
+        else if win >= 0 and my >= 0 and my < h and mx < cx_min { gui.win_drag(win, 0) }
+    }
+    return false
+}
+
 fn std_ui_tabs(c: int, ev, x: int, y: int, w: int, labels: list, active: int, th) -> int {
     n = len(labels)
     if n == 0 { return 0 }
@@ -647,6 +683,22 @@ fn std_pure_source() -> str {
     L.push('fn std_ui_progress(c: int, x: int, y: int, w: int, h: int, pct: int, th) {')
     L.push('  p = pct; if p < 0 { p = 0 }; if p > 100 { p = 100 }; gui.round_rect(c, x, y, w, h, h // 2, th.track)')
     L.push('  fw = (p * w) // 100; if fw > 0 { gui.round_rect(c, x, y, fw, h, h // 2, th.success) }; return nil')
+    L.push('}')
+    L.push('fn std_ui_titlebar(c: int, win: int, ev, w: int, title: str, th) -> bool {')
+    L.push('  h = 36; mx = ev.get("mx", -1); my = ev.get("my", -1); clk = ev.get("clicked", false)')
+    L.push('  gui.rect(c, 0, 0, w, h, th.panel); gui.rect(c, 0, h - 1, w, 1, th.border)')
+    L.push('  gui.rect(c, 10, 8, 20, 20, th.accent); gui.draw_text(c, 15, 11, "E", 0xFFFFFF, 13, 2)')
+    L.push('  gui.draw_text(c, 38, 10, title, th.text, 13, 2)')
+    L.push('  cx_min = w - 138; cx_max = w - 92; cx_cls = w - 46')
+    L.push('  h_min = mx >= cx_min and mx < cx_min + 46 and my >= 0 and my < h')
+    L.push('  h_max = mx >= cx_max and mx < cx_max + 46 and my >= 0 and my < h')
+    L.push('  h_cls = mx >= cx_cls and mx < cx_cls + 46 and my >= 0 and my < h')
+    L.push('  if h_min { gui.rect(c, cx_min, 0, 46, h - 1, th.border) }; gui.rect(c, cx_min + 18, 18, 10, 1, th.text)')
+    L.push('  if h_max { gui.rect(c, cx_max, 0, 46, h - 1, th.border) }; gui.rect(c, cx_max + 18, 13, 10, 1, th.text); gui.rect(c, cx_max + 18, 22, 10, 1, th.text); gui.rect(c, cx_max + 18, 13, 1, 10, th.text); gui.rect(c, cx_max + 27, 13, 1, 10, th.text)')
+    L.push('  if h_cls { gui.rect(c, cx_cls, 0, 46, h - 1, 0xE81123) }; cfg = h_cls ? 0xFFFFFF : th.text')
+    L.push('  gui.line(c, cx_cls + 18, 13, cx_cls + 27, 22, cfg); gui.line(c, cx_cls + 27, 13, cx_cls + 18, 22, cfg)')
+    L.push('  if clk { if h_cls { return true }; if h_min and win >= 0 { gui.win_minimize(win) } else if h_max and win >= 0 { gui.win_maximize(win) } else if win >= 0 and my >= 0 and my < h and mx < cx_min { gui.win_drag(win, 0) } }')
+    L.push('  return false')
     L.push('}')
     return L.join("\n")
 }

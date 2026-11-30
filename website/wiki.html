@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EftuScript Wiki — Learn EftuScript Step by Step</title>
+  <link rel="icon" href="assets/favicon.ico" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .out-box { margin: -8px 0 18px; padding: 11px 16px; border-radius: 10px; background: var(--bg-alt); border: 1px solid var(--border); font-family: var(--mono); font-size: 0.82rem; color: var(--text-2); }
+    .out-box b { color: var(--accent); font-weight: 700; margin-right: 8px; }
+    .rule-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 18px 0; }
+    .rule-card { padding: 14px 16px; border-radius: 12px; background: var(--bg-alt); border: 1px solid var(--border); font-size: 0.9rem; color: var(--text-2); }
+    .rule-card b { display: block; color: var(--text); margin-bottom: 4px; }
+    @media (max-width: 768px) { .rule-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+  <!-- UNIFIED HEADER -->
+  <header class="site-header solid">
+    <div class="wrap header-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/logo.png" alt="EftuScript" />
+        <span>EftuScript</span>
+        <span class="brand-ver">1.1.0</span>
+      </a>
+
+      <nav class="main-nav" aria-label="Primary">
+        <a href="index.html#playground" data-i18n="nav_playground">Playground</a>
+        <a href="index.html#benchmarks" data-i18n="nav_bench">Benchmarks</a>
+        <a href="index.html#ide" data-i18n="nav_ide">EftuIDE</a>
+        <a href="index.html#download" data-i18n="nav_download">Download</a>
+        <a href="wiki.html" class="active" data-i18n="nav_wiki">Wiki</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang-dd" id="langDd">
+          <button type="button" class="ctrl-btn" id="langBtn" aria-label="Language">
+            <i data-ic="globe" data-ic-size="16"></i>
+            <span id="langLabel">EN</span>
+            <i data-ic="chevronDown" data-ic-size="14"></i>
+          </button>
+          <div class="lang-menu" id="langMenu" role="menu"></div>
+        </div>
+
+        <button type="button" id="themeToggle" class="ctrl-btn theme-btn" aria-label="Toggle theme">
+          <i data-ic="moon" data-ic-size="17"></i>
+          <i data-ic="sun" data-ic-size="17"></i>
+        </button>
+
+        <button type="button" id="menuBtn" class="ctrl-btn menu-btn" aria-label="Menu">
+          <i data-ic="menu" data-ic-size="20"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="mobile-drawer" id="mobileDrawer">
+    <a href="index.html" data-i18n="nav_home">Home</a>
+    <a href="index.html#download" data-i18n="nav_download">Download</a>
+    <a href="wiki.html" data-i18n="nav_wiki">Wiki</a>
+  </div>
+
+  <!-- WIKI HEADER -->
+  <section class="wiki-header">
+    <div class="wrap wiki-header-row">
+      <div>
+        <span class="sec-label">v1.1.0 • Learn EftuScript</span>
+        <h1 data-i18n="w_title">EftuScript Handbook &amp; Wiki</h1>
+        <p data-i18n-html="w_sub">A clear, step-by-step guide to writing EftuScript — from your very first <code>print</code> to desktop apps, web servers and installers.</p>
+      </div>
+      <img src="assets/eftu-mascot.png" alt="Eftu Mascot" />
+    </div>
+  </section>
+
+  <!-- 3-COLUMN WIKI -->
+  <div class="wiki-grid">
+    <aside class="wiki-side">
+      <input id="wikiSearch" class="wiki-search" type="text" data-i18n-ph="w_search_ph" placeholder="Search topics… (e.g. loop, gui, fn)" />
+
+      <div class="wiki-group">
+        <div class="wiki-group-t">1. Basics / Temeller</div>
+        <a class="wiki-link active" href="#rules">5 Golden Rules</a>
+        <a class="wiki-link" href="#first">First Program</a>
+        <a class="wiki-link" href="#vars">Variables &amp; Types</a>
+        <a class="wiki-link" href="#ops">Strings &amp; Operators</a>
+      </div>
+
+      <div class="wiki-group">
+        <div class="wiki-group-t">2. Logic / Akış</div>
+        <a class="wiki-link" href="#ifmatch">if / else &amp; match</a>
+        <a class="wiki-link" href="#loops">Loops (for, while, times)</a>
+        <a class="wiki-link" href="#lists">Lists &amp; Maps</a>
+        <a class="wiki-link" href="#fns">Functions &amp; Closures</a>
+        <a class="wiki-link" href="#structs">Structs &amp; impl</a>
+        <a class="wiki-link" href="#errors">Error Handling (try/catch)</a>
+      </div>
+
+      <div class="wiki-group">
+        <div class="wiki-group-t">3. Real Apps / Uygulamalar</div>
+        <a class="wiki-link" href="#filesweb">Files, JSON &amp; HTTP Server</a>
+        <a class="wiki-link" href="#gui">Desktop GUI (gui &amp; ui)</a>
+        <a class="wiki-link" href="#build">CLI, Build &amp; Installers</a>
+        <a class="wiki-link" href="#stdlib">44 Standard Modules</a>
+      </div>
+    </aside>
+
+    <main>
+      <!-- 1. 5 GOLDEN RULES -->
+      <article class="doc" id="rules">
+        <h2>1. EftuScript in 60 Seconds — 5 Golden Rules</h2>
+        <p>EftuScript is designed so you can read and write working code on day one without memorizing complex syntax:</p>
+        <div class="rule-grid">
+          <div class="rule-card"><b>No semicolons (<code>;</code>)</b>One statement per line. Clean and easy on the eyes.</div>
+          <div class="rule-card"><b>Curly braces <code>{ }</code> for blocks</b>No parentheses needed around <code>if</code>, <code>for</code>, or <code>while</code> conditions.</div>
+          <div class="rule-card"><b>Comments start with <code>#</code></b>Everything after <code>#</code> on a line is ignored by the compiler.</div>
+          <div class="rule-card"><b>44 modules built right in</b>Use <code>fs</code>, <code>http</code>, <code>json</code>, <code>gui</code>, <code>ui</code> directly — zero imports or setup!</div>
+        </div>
+      </article>
+
+      <!-- 2. FIRST PROGRAM -->
+      <article class="doc" id="first">
+        <h2>2. Your First Program</h2>
+        <p>Open <b>EftuIDE</b> (or create a file named <code>hello.eftu</code>), type the lines below, and press <b>F5</b> (or run <code>eftu hello.eftu</code> in your terminal):</p>
+        <div class="code-box">
+          <div class="code-box-h"><span>hello.eftu</span><button type="button" class="pg-btn" data-copy='name = "Efkan"&#10;print("Welcome to EftuScript, {name}!")'><i data-ic="copy" data-ic-size="13"></i></button></div>
+          <pre><span class="tk-cmt"># Store text in a variable and print it with {interpolation}</span>
+name = <span class="tk-str">"Efkan"</span>
+<span class="tk-fn">print</span>(<span class="tk-str">"Welcome to EftuScript, {name}!"</span>)</pre>
+        </div>
+        <div class="out-box"><b>OUTPUT:</b> Welcome to EftuScript, Efkan!</div>
+        <div class="callout"><b>Project shortcut:</b> Run <code>eftu init my_app</code> to automatically create a ready folder with <code>eftu.toml</code> and <code>main.eftu</code>.</div>
+      </article>
+
+      <!-- 3. VARIABLES & TYPES -->
+      <article class="doc" id="vars">
+        <h2>3. Variables, Constants &amp; Data Types</h2>
+        <p>Create a variable simply by assigning a value. Use <code>const</code> for values that should never change. Type annotations (<code>: int</code>, <code>: str</code>) are optional.</p>
+        <div class="code-box">
+          <div class="code-box-h"><span>variables.eftu</span><button type="button" class="pg-btn" data-copy='const APP = "EftuApp"&#10;age: int = 21&#10;price = 19.95&#10;active = true&#10;nothing = nil&#10;print(APP, typeof(age), typeof(price))'><i data-ic="copy" data-ic-size="13"></i></button></div>
+          <pre><span class="tk-kw">const</span> APP = <span class="tk-str">"EftuApp"</span>      <span class="tk-cmt"># constant (cannot be reassigned)</span>
+age: <span class="tk-ty">int</span> = <span class="tk-num">21</span>              <span class="tk-cmt"># 64-bit integer</span>
+price = <span class="tk-num">19.95</span>              <span class="tk-cmt"># floating-point number</span>
+active = <span class="tk-num">true</span>              <span class="tk-cmt"># boolean: true or false</span>
+nothing = <span class="tk-num">nil</span>              <span class="tk-cmt"># empty / no value</span>
+hex_num = <span class="tk-num">0xFF</span>             <span class="tk-cmt"># hex (255) &amp; binary (0b1010) supported</span>
+
+<span class="tk-fn">print</span>(APP, <span class="tk-fn">typeof</span>(age), <span class="tk-fn">typeof</span>(price))</pre>
+        </div>
+        <div class="out-box"><b>OUTPUT:</b> EftuApp int float</div>
+      </article>
+
+      <!-- 4. STRINGS & OPERATORS -->
+      <article class="doc" id="ops">
+        <h2>4. Strings &amp; Operators</h2>
+        <p>Embed any variable or expression inside double quotes with <code>{...}</code>. Logical operators are plain English words: <code>and</code>, <code>or</code>, <code>not</code>.</p>
+        <div class="code-box">
+          <div class="code-box-h"><span>operators.eftu</span></div>
+          <pre>a = <span class="tk-num">7</span>
+b = <span class="tk-num">2</span>
+<span class="tk-fn">print</span>(<span class="tk-str">"Add: {a + b} | Floor div: {a // b} | Remainder: {a % b}"</span>)
+
+<span class="tk-cmt"># Inline ternary (condition ? if_true : if_false)</span>
+label = a &gt; <span class="tk-num">5</span> ? <span class="tk-str">"high"</span> : <span class="tk-str">"low"</span>
+<span class="tk-fn">print</span>(label)</pre>
+        </div>
+        <div class="out-box"><b>OUTPUT:</b> Add: 9 | Floor div: 3 | Remainder: 1 &nbsp;|&nbsp; high</div>
+      </article>
+
+      <!-- 5. IF / ELSE & MATCH -->
+      <article class="doc" id="ifmatch">
+        <h2>5. Decisions — <code>if / else</code> &amp; <code>match</code></h2>
+        <p>Use <code>if / else</code> for conditions and <code>match</code> when checking multiple values cleanly (<code>_</code> is the fallback default).</p>
+        <div class="code-box">
+          <div class="code-box-h"><span>decisions.eftu</span><button type="button" class="pg-btn" data-copy='score = 85&#10;if score >= 90 {&#10;    print("A")&#10;} else if score >= 75 {&#10;    print("B")&#10;} else {&#10;    print("Keep going!")&#10;}&#10;&#10;day = 6&#10;kind = match day {&#10;    6, 7 => "Weekend",&#10;    _ => "Weekday"&#10;}&#10;print(kind)'><i data-ic="copy" data-ic-size="13"></i></button></div>
+          <pre>score = <span class="tk-num">85</span>
+<span class="tk-kw">if</span> score &gt;= <span class="tk-num">90</span> {
+    <span class="tk-fn">print</span>(<span class="tk-str">"A"</span>)
+} <span class="tk-kw">else if</span> score &gt;= <span class="tk-num">75</span> {
+    <span class="tk-fn">print</span>(<span class="tk-str">"B"</span>)
+} <span class="tk-kw">else</span> {
+    <span class="tk-fn">print</span>(<span class="tk-str">"Keep going!"</span>)
+}
+
+<span class="tk-cmt"># match can return a value directly</span>
+day = <span class="tk-num">6</span>
+kind = <span class="tk-kw">match</span> day {
+    <span class="tk-num">6</span>, <span class="tk-num">7</span> =&gt; <span class="tk-str">"Weekend"</span>,
+    _ =&gt; <span class="tk-str">"Weekday"</span>
+}
+<span class="tk-fn">print</span>(kind)</pre>
+        </div>
+        <div class="out-box"><b>OUTPUT:</b> B &nbsp;|&nbsp; Weekend</div>
+      </article>
+
+      <!-- 6. LOOPS -->
+      <article class="doc" id="loops">
+        <h2>6. Loops — <code>for</code>, <code>while</code> &amp; <code>.times</code></h2>
+        <p>Use <code>0..&lt;5</code> for <code>0, 1, 2, 3, 4</code> (exclusive) and <code>1..5</code> for <code>1, 2, 3, 4, 5</code> (inclusive).</p>
+        <div class="code-box">
+          <div class="code-box-h"><span>loops.eftu</span></div>
+          <pre><span class="tk-cmt"># 1. Range loop</span>
+<span class="tk-kw">for</span> i <span class="tk-kw">in</span> <span class="tk-num">0</span>..&lt;<span class="tk-num">3</span> {
+    <span class="tk-fn">print</span>(<span class="tk-str">"i = {i}"</span>)
+}
+
+<span class="tk-cmt"># 2. Quick repeat block</span>
+<span class="tk-num">3</span>.<span class="tk-fn">times</span> { |n| <span class="tk-fn">print</span>(<span class="tk-str">"tick {n + 1}"</span>) }
+
+<span class="tk-cmt"># 3. While loop</span>
+hp = <span class="tk-num">3</span>
+<span class="tk-kw">while</span> hp &gt; <span class="tk-num">0</span> {
+    hp -= <span class="tk-num">1</span>
+}</pre>
+        </div>
+      </article>
+
+      <!-- 7. LISTS & MAPS -->
+      <article class="doc" id="lists">
+        <h2>7. Lists &amp; Maps</h2>
+        <p>Lists hold ordered items (<code>[...]</code>) and come with chainable helpers: <code>.push()</code>, <code>.sort()</code>, <code>.sum()</code>, <code>.map</code>, and <code>.filter</code>. Maps store key-value pairs (<code>{"key": value}</code>).</p>
+        <div class="code-box">
+          <div class="code-box-h"><span>collections.eftu</span><button type="button" class="pg-btn" data-copy='nums = [4, 1, 3, 2]&#10;big = nums.sort().map { |x| x * 10 }.filter { |x| x >= 30 }&#10;print("Big:", big, "| Total:", nums.sum())&#10;&#10;user = {"name": "Efkan", "level": 5}&#10;print(user["name"], user.level)'><i data-ic="copy" data-ic-size="13"></i></button></div>
+          <pre>nums = [<span class="tk-num">4</span>, <span class="tk-num">1</span>, <span class="tk-num">3</span>, <span class="tk-num">2</span>]
+big = nums.<span class="tk-fn">sort</span>().<span class="tk-fn">map</span> { |x| x * <span class="tk-num">10</span> }.<span class="tk-fn">filter</span> { |x| x &gt;= <span class="tk-num">30</span> }
+<span class="tk-fn">print</span>(<span class="tk-str">"Big:"</span>, big, <span class="tk-str">"| Total:"</span>, nums.<span class="tk-fn">sum</span>())
+
+<span class="tk-cmt"># Maps support both user["name"] and user.name</span>
+user = {<span class="tk-str">"name"</span>: <span class="tk-str">"Efkan"</span>, <span class="tk-str">"level"</span>: <span class="tk-num">5</span>}
+<span class="tk-kw">for</span> k, v <span class="tk-kw">in</span> user {
+    <span class="tk-fn">print</span>(<span class="tk-str">"{k} = {v}"</span>)
+}</pre>
+        </div>
+        <div class="out-box"><b>OUTPUT:</b> Big: [30, 40] | Total: 10</div>
+      </article>
+
+      <!-- 8. FUNCTIONS -->
+      <article class="doc" id="fns">
+        <h2>8. Functions &amp; Closures</h2>
+        <p>Define reusable logic with <code>fn</code>. Parameters can have default values, and short one-line functions can use <code>=</code>.</p>
+        <div class="code-box">
+          <div class="code-box-h"><span>functions.eftu</span></div>
+          <pre><span class="tk-cmt"># Standard function with a default parameter</span>
+<span class="tk-kw">fn</span> <span class="tk-fn">greet</span>(name: <span class="tk-ty">str</span>, title: <span class="tk-ty">str</span> = <span class="tk-str">"Builder"</span>) -&gt; <span class="tk-ty">str</span> {
+    <span class="tk-kw">return</span> <span class="tk-str">"Hello, {title} {name}!"</span>
+}
+
+<span class="tk-cmt"># Single-line function &amp; lambda closure</span>
+<span class="tk-kw">fn</span> <span class="tk-fn">square</span>(x: <span class="tk-ty">int</span>) -&gt; <span class="tk-ty">int</span> = x * x
+double = |n| n * <span class="tk-num">2</span>
+
+<span class="tk-fn">print</span>(<span class="tk-fn">greet</span>(<span class="tk-str">"Efkan"</span>))
+<span class="tk-fn">print</span>(<span class="tk-fn">square</span>(<span class="tk-num">5</span>), <span class="tk-fn">double</span>(<span class="tk-num">21</span>))</pre>
+        </div>
+        <div class="out-box"><b>OUTPUT:</b> Hello, Builder Efkan! &nbsp;|&nbsp; 25 42</div>
+      </article>
+
+      <!-- 9. STRUCTS -->
+      <article class="doc" id="structs">
+        <h2>9. Custom Data — <code>struct</code> &amp; <code>impl</code></h2>
+        <p>Group related fields with <code>struct</code> and attach methods to them with <code>impl</code>:</p>
+        <div class="code-box">
+          <div class="code-box-h"><span>player.eftu</span><button type="button" class="pg-btn" data-copy='struct Player { name: str, score: int }&#10;impl Player {&#10;    fn add_points(self, pts: int) { self.score += pts }&#10;    fn summary(self) -> str = "{self.name}: {self.score} pts"&#10;}&#10;p = Player("Efkan", 10)&#10;p.add_points(25)&#10;print(p.summary())'><i data-ic="copy" data-ic-size="13"></i></button></div>
+          <pre><span class="tk-kw">struct</span> <span class="tk-ty">Player</span> {
+    name: <span class="tk-ty">str</span>
+    score: <span class="tk-ty">int</span>
+}
+
+<span class="tk-kw">impl</span> <span class="tk-ty">Player</span> {
+    <span class="tk-kw">fn</span> <span class="tk-fn">add_points</span>(self, pts: <span class="tk-ty">int</span>) {
+        self.score += pts
+    }
+    <span class="tk-kw">fn</span> <span class="tk-fn">summary</span>(self) -&gt; <span class="tk-ty">str</span> = <span class="tk-str">"{self.name}: {self.score} pts"</span>
+}
+
+p = <span class="tk-ty">Player</span>(<span class="tk-str">"Efkan"</span>, <span class="tk-num">10</span>)
+p.<span class="tk-fn">add_points</span>(<span class="tk-num">25</span>)
+<span class="tk-fn">print</span>(p.<span class="tk-fn">summary</span>())</pre>
+        </div>
+        <div class="out-box"><b>OUTPUT:</b> Efkan: 35 pts</div>
+      </article>
+
+      <!-- 10. ERRORS -->
+      <article class="doc" id="errors">
+        <h2>10. Error Handling — <code>try / catch / throw</code></h2>
+        <p>Protect risky operations (like reading a missing file) so your app recovers gracefully instead of crashing:</p>
+        <div class="code-box">
+          <div class="code-box-h"><span>errors.eftu</span></div>
+          <pre><span class="tk-kw">try</span> {
+    text = <span class="tk-mod">fs</span>.<span class="tk-fn">read</span>(<span class="tk-str">"config.toml"</span>)
+    <span class="tk-fn">print</span>(text)
+} <span class="tk-kw">catch</span> err {
+    <span class="tk-mod">log</span>.<span class="tk-fn">warn</span>(<span class="tk-str">"Could not read file: {err}"</span>)
+}</pre>
+        </div>
+      </article>
+
+      <!-- 11. FILES, JSON & HTTP -->
+      <article class="doc" id="filesweb">
+        <h2>11. Files, JSON &amp; Web Server in 10 Lines</h2>
+        <p>Read/write files, encode JSON, and launch a real HTTP server using EftuScript's built-in modules:</p>
+        <div class="code-box">
+          <div class="code-box-h"><span>server.eftu</span><button type="button" class="pg-btn" data-copy='fs.write("note.txt", "Saved with EftuScript!")&#10;print(fs.read("note.txt"))&#10;&#10;fn handle(req) {&#10;    if req.path == "/api/ping" {&#10;        return {"status": 200, "body": json.encode({"ok": true})}&#10;    }&#10;    return {"status": 200, "body": "<h1>Hello from EftuScript!</h1>"}&#10;}&#10;http.serve(8080, handle)'><i data-ic="copy" data-ic-size="13"></i></button></div>
+          <pre><span class="tk-cmt"># Save &amp; read a file</span>
+<span class="tk-mod">fs</span>.<span class="tk-fn">write</span>(<span class="tk-str">"note.txt"</span>, <span class="tk-str">"Saved with EftuScript!"</span>)
+<span class="tk-fn">print</span>(<span class="tk-mod">fs</span>.<span class="tk-fn">read</span>(<span class="tk-str">"note.txt"</span>))
+
+<span class="tk-cmt"># Launch a live HTTP API server on port 8080</span>
+<span class="tk-kw">fn</span> <span class="tk-fn">handle</span>(req) {
+    <span class="tk-kw">if</span> req.path == <span class="tk-str">"/api/ping"</span> {
+        <span class="tk-kw">return</span> {<span class="tk-str">"status"</span>: <span class="tk-num">200</span>, <span class="tk-str">"body"</span>: <span class="tk-mod">json</span>.<span class="tk-fn">encode</span>({<span class="tk-str">"ok"</span>: <span class="tk-num">true</span>})}
+    }
+    <span class="tk-kw">return</span> {<span class="tk-str">"status"</span>: <span class="tk-num">200</span>, <span class="tk-str">"body"</span>: <span class="tk-str">"&lt;h1&gt;Hello from EftuScript!&lt;/h1&gt;"</span>}
+}
+<span class="tk-mod">http</span>.<span class="tk-fn">serve</span>(<span class="tk-num">8080</span>, handle)</pre>
+        </div>
+      </article>
+
+      <!-- 12. DESKTOP GUI -->
+      <article class="doc" id="gui">
+        <h2>12. Build a Native Desktop App (<code>gui</code> &amp; <code>ui</code>)</h2>
+        <p>Every EftuScript desktop window opens centered and frameless with native TrueType text rendering on both Windows and Linux:</p>
+        <div class="code-box">
+          <div class="code-box-h"><span>counter_app.eftu</span><button type="button" class="pg-btn" data-copy='c = gui.canvas(560, 340)&#10;win = gui.window("Counter App", 560, 340)&#10;th = ui.theme("light")&#10;count = 0&#10;while gui.is_open(win) {&#10;    ev = gui.poll(win)&#10;    gui.clear(c, th.bg)&#10;    if ui.titlebar(c, win, ev, 560, "Counter App", th) { break }&#10;    gui.draw_text(c, 40, 100, "Clicks: {count}", th.text, 26, 2)&#10;    if ui.button(c, ev, 40, 160, 160, 42, "Click Me", th) { count += 1 }&#10;    gui.present(win, c)&#10;    time.sleep(8)&#10;}'><i data-ic="copy" data-ic-size="13"></i></button></div>
+          <pre>c = <span class="tk-mod">gui</span>.<span class="tk-fn">canvas</span>(<span class="tk-num">560</span>, <span class="tk-num">340</span>)
+win = <span class="tk-mod">gui</span>.<span class="tk-fn">window</span>(<span class="tk-str">"Counter App"</span>, <span class="tk-num">560</span>, <span class="tk-num">340</span>)
+th = <span class="tk-mod">ui</span>.<span class="tk-fn">theme</span>(<span class="tk-str">"light"</span>)
+count = <span class="tk-num">0</span>
+
+<span class="tk-kw">while</span> <span class="tk-mod">gui</span>.<span class="tk-fn">is_open</span>(win) {
+    ev = <span class="tk-mod">gui</span>.<span class="tk-fn">poll</span>(win)
+    <span class="tk-mod">gui</span>.<span class="tk-fn">clear</span>(c, th.bg)
+    <span class="tk-kw">if</span> <span class="tk-mod">ui</span>.<span class="tk-fn">titlebar</span>(c, win, ev, <span class="tk-num">560</span>, <span class="tk-str">"Counter App"</span>, th) { <span class="tk-kw">break</span> }
+    <span class="tk-mod">gui</span>.<span class="tk-fn">draw_text</span>(c, <span class="tk-num">40</span>, <span class="tk-num">100</span>, <span class="tk-str">"Clicks: {count}"</span>, th.text, <span class="tk-num">26</span>, <span class="tk-num">2</span>)
+    <span class="tk-kw">if</span> <span class="tk-mod">ui</span>.<span class="tk-fn">button</span>(c, ev, <span class="tk-num">40</span>, <span class="tk-num">160</span>, <span class="tk-num">160</span>, <span class="tk-num">42</span>, <span class="tk-str">"Click Me"</span>, th) { count += <span class="tk-num">1</span> }
+    <span class="tk-mod">gui</span>.<span class="tk-fn">present</span>(win, c)
+    <span class="tk-mod">time</span>.<span class="tk-fn">sleep</span>(<span class="tk-num">8</span>)
+}</pre>
+        </div>
+      </article>
+
+      <!-- 13. CLI, BUILD & INSTALLERS -->
+      <article class="doc" id="build">
+        <h2>13. Compile &amp; Ship Your App</h2>
+        <p>Turn any <code>.eftu</code> script into a standalone executable, a 407-byte native ELF64 binary, or a 7-language Windows Setup Wizard:</p>
+        <div class="code-box">
+          <div class="code-box-h"><span>terminal</span><button type="button" class="pg-btn" data-copy="eftu build app.eftu ./my_app&#10;eftu build --native app.eftu ./my_app_x64&#10;eftu build --installer app.eftu MyApp"><i data-ic="copy" data-ic-size="13"></i></button></div>
+          <pre><span class="tk-cmt"># Smart native build</span>
+<span class="tk-cmd">eftu</span> build app.eftu ./my_app
+
+<span class="tk-cmt"># Pure x86_64 ELF64 binary (~407 B, zero dependencies)</span>
+<span class="tk-cmd">eftu</span> build <span class="tk-flag">--native</span> app.eftu ./my_app_x64
+
+<span class="tk-cmt"># Branded 5-step GUI Setup Wizard for your own app</span>
+<span class="tk-cmd">eftu</span> build <span class="tk-flag">--installer</span> app.eftu MyApp
+
+<span class="tk-cmt"># Shared library (.so / .dll) + header</span>
+<span class="tk-cmd">eftu</span> build <span class="tk-flag">--lib</span> logic.eftu ./liblogic.so</pre>
+        </div>
+      </article>
+
+      <!-- 14. 44 STANDARD MODULES -->
+      <article class="doc" id="stdlib">
+        <h2>14. All 44 Built-in Standard Modules</h2>
+        <p>Every module below is ready to use immediately — no imports or downloads needed.</p>
+        <div class="mod-grid" id="wikiMods"></div>
+      </article>
+    </main>
+
+    <aside class="wiki-toc">
+      <div class="wiki-toc-t" data-i18n="w_toc">On this page</div>
+      <nav id="tocNav">
+        <a href="#rules" class="active">5 Golden Rules</a>
+        <a href="#first">First Program</a>
+        <a href="#vars">Variables &amp; Types</a>
+        <a href="#ops">Strings &amp; Operators</a>
+        <a href="#ifmatch">if / else &amp; match</a>
+        <a href="#loops">Loops</a>
+        <a href="#lists">Lists &amp; Maps</a>
+        <a href="#fns">Functions</a>
+        <a href="#structs">Structs &amp; impl</a>
+        <a href="#errors">Error Handling</a>
+        <a href="#filesweb">Files, JSON &amp; HTTP</a>
+        <a href="#gui">Desktop GUI</a>
+        <a href="#build">Compile &amp; Ship</a>
+        <a href="#stdlib">44 Modules</a>
+      </nav>
+    </aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <a class="brand" href="index.html" style="font-size:1rem;">
+        <img src="assets/logo.png" alt="EftuScript" style="width:26px;height:26px;border-radius:7px;" />
+        <span>EftuScript</span>
+      </a>
+      <div data-i18n="footer_copy">© 2026 EftuScript by Efkan. All rights reserved.</div>
+      <div class="footer-links">
+        <a href="index.html" data-i18n="nav_home">Home</a>
+        <a href="index.html#download" data-i18n="nav_download">Download</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="icons.js"></script>
+  <script src="lang/en.js"></script>
+  <script src="lang/tr.js"></script>
+  <script src="lang/other.js"></script>
+  <script src="app.js"></script>
+  <script>
+    const WIKI_MODS = [
+      ["fs", "read, write, append, exists, mkdir, list, size"],
+      ["path", "join, base, dir, ext"],
+      ["os", "pid, cwd, chdir, cpus, exe_dir, extract_payload"],
+      ["sys", "args, os, arch, env, input, exec, exit"],
+      ["env", "get, set, has"],
+      ["proc", "run(cmd) → {ok, code, out}"],
+      ["time", "ms, now, sleep, format"],
+      ["gc", "collect, stats"],
+      ["gui", "canvas, window, poll, draw_text, dialogs, clip"],
+      ["ui", "theme, titlebar, button, input, panel, checkbox"],
+      ["term", "clear, move, hr, box, size, read_key"],
+      ["cli", "color, progress"],
+      ["http", "get, post, download, serve"],
+      ["tcp", "listen, accept, connect, send, recv"],
+      ["net", "hostname, resolve, port_open"],
+      ["router", "match(pattern, path) → {ok, params}"],
+      ["url", "encode, decode"],
+      ["query", "parse, encode"],
+      ["json", "encode, decode"],
+      ["csv", "parse"],
+      ["toml", "parse"],
+      ["ini", "parse, stringify"],
+      ["db", "open, insert, select, delete, count"],
+      ["kv", "open, set, get, del, keys"],
+      ["crypto", "hash, sha256, hmac_sha256"],
+      ["rand", "int, float, bytes, hex, choice"],
+      ["uuid", "v4"],
+      ["base64", "encode, decode"],
+      ["hex", "encode, decode"],
+      ["task", "spawn, wait_all"],
+      ["sync", "lock, unlock"],
+      ["cache", "set(k, v, ttl), get, has, del"],
+      ["queue", "push, pop, len, clear"],
+      ["re", "match, find"],
+      ["text", "lines, words, pad"],
+      ["fmt", "num, bytes, pad_left, pad_right"],
+      ["tmpl", "render(template, map)"],
+      ["diff", "lines, changed"],
+      ["table", "render(headers, rows)"],
+      ["math", "abs, min, max, clamp, sqrt, pow"],
+      ["stats", "mean, median, min, max, sum"],
+      ["valid", "email, url, int_str, uuid, ip"],
+      ["args", "parse(argv) → {flags, pos}"],
+      ["log", "info, warn, error"]
+    ];
+    document.addEventListener("DOMContentLoaded", () => {
+      const box = document.getElementById("wikiMods");
+      if (box) box.innerHTML = WIKI_MODS.map(([n, fns]) => `<div class="mod-item"><div class="mod-item-h"><b>${n}</b></div><span>${fns}</span></div>`).join("");
+
+      const search = document.getElementById("wikiSearch");
+      const docs = [...document.querySelectorAll(".doc")];
+      if (search) {
+        search.addEventListener("input", () => {
+          const q = search.value.trim().toLowerCase();
+          docs.forEach(d => d.classList.toggle("hidden", !!q && !d.textContent.toLowerCase().includes(q)));
+        });
+      }
+
+      const links = [...document.querySelectorAll(".wiki-link, #tocNav a")];
+      const spy = new IntersectionObserver(entries => {
+        entries.forEach(en => {
+          if (!en.isIntersecting) return;
+          const id = "#" + en.target.id;
+          links.forEach(a => a.classList.toggle("active", a.getAttribute("href") === id));
+        });
+      }, { rootMargin: "-20% 0px -70% 0px" });
+      docs.forEach(d => spy.observe(d));
+    });
+  </script>
+</body>
+</html>

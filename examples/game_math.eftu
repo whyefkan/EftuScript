@@ -7,3 +7,4 @@ fn calc_damage(base_dmg, crit_mult) {
 fn speed_mbps(bytes_mb, seconds) {
     return bytes_mb / seconds
 }
+

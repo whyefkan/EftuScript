@@ -10,7 +10,7 @@ fn vm_new_fn_env(parent) {
 }
 
 fn vm_new_state() {
-    return {"sig": "", "val": nil, "depth": 0, "pool": [], "tasks": [], "base_dir": ".", "imported": {}, "script_args": nil, "impls": {}}
+    return {"sig": "", "val": nil, "depth": 0, "line": 0, "pool": [], "tasks": [], "base_dir": ".", "imported": {}, "script_args": nil, "impls": {}}
 }
 
 fn vm_get(env, name: str) {
@@ -133,11 +133,19 @@ fn vm_run_file_prog(prog, env, base_dir: str, script_args) {
     st = vm_new_state()
     st.base_dir = base_dir
     st.script_args = script_args
-    for s in prog.stmts {
-        vm_exec_stmt(s, env, st)
-        if st.sig == "return" {
-            return st.val
+    try {
+        for s in prog.stmts {
+            vm_exec_stmt(s, env, st)
+            if st.sig == "return" {
+                return st.val
+            }
         }
+    } catch e {
+        es = str(e)
+        if st.line > 0 and not es.contains("at line ") {
+            throw "Runtime error at line " + str(st.line) + ": " + es
+        }
+        throw e
     }
     return st.val
 }
@@ -152,6 +160,7 @@ fn vm_exec_block(stmts: list, env, st) {
 }
 
 fn vm_exec_stmt(s, env, st) {
+    if s.has("line") and s.line > 0 { st.line = s.line }
     k = s.kind
     st.sig = ""
 
@@ -634,6 +643,16 @@ fn vm_call_gui(m: str, eargs: list, env, st) {
         sc = len(eargs) >= 6 ? vm_eval_expr(eargs[5], env, st) : 1
         return gui.text(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), sc)
     }
+    if m == "draw_text" {
+        sz = len(eargs) >= 6 ? vm_eval_expr(eargs[5], env, st) : 14
+        st_f = len(eargs) >= 7 ? vm_eval_expr(eargs[6], env, st) : 0
+        return gui.draw_text(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), sz, st_f)
+    }
+    if m == "text_w" {
+        sz = len(eargs) >= 2 ? vm_eval_expr(eargs[1], env, st) : 14
+        st_f = len(eargs) >= 3 ? vm_eval_expr(eargs[2], env, st) : 0
+        return gui.text_w(vm_eval_expr(eargs[0], env, st), sz, st_f)
+    }
     if m == "save_ppm" { return gui.save_ppm(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st)) }
     if m == "rect_alpha" { return gui.rect_alpha(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st)) }
     if m == "mem_stats" { return gui.mem_stats() }
@@ -642,6 +661,24 @@ fn vm_call_gui(m: str, eargs: list, env, st) {
     if m == "poll" { return gui.poll(vm_eval_expr(eargs[0], env, st)) }
     if m == "is_open" { return gui.is_open(vm_eval_expr(eargs[0], env, st)) }
     if m == "close" { return gui.close(vm_eval_expr(eargs[0], env, st)) }
+    if m == "set_frameless" { return gui.set_frameless(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st)) }
+    if m == "win_minimize" { return gui.win_minimize(vm_eval_expr(eargs[0], env, st)) }
+    if m == "win_maximize" { return gui.win_maximize(vm_eval_expr(eargs[0], env, st)) }
+    if m == "win_drag" {
+        md = len(eargs) >= 2 ? vm_eval_expr(eargs[1], env, st) : 0
+        return gui.win_drag(vm_eval_expr(eargs[0], env, st), md)
+    }
+    if m == "open_file_dialog" {
+        tt = len(eargs) >= 1 ? vm_eval_expr(eargs[0], env, st) : "Dosya Ac"
+        return gui.open_file_dialog(tt)
+    }
+    if m == "save_file_dialog" {
+        tt = len(eargs) >= 1 ? vm_eval_expr(eargs[0], env, st) : "Farkli Kaydet"
+        df = len(eargs) >= 2 ? vm_eval_expr(eargs[1], env, st) : "yeni.eftu"
+        return gui.save_file_dialog(tt, df)
+    }
+    if m == "clip_set" { return gui.clip_set(vm_eval_expr(eargs[0], env, st)) }
+    if m == "clip_get" { return gui.clip_get() }
     throw "unknown gui method '." + m + "'"
 }
 
@@ -662,12 +699,12 @@ fn vm_call_ui(m: str, eargs: list, env, st) {
     if m == "vstack" { return std_ui_vstack(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st)) }
     if m == "next_y" { return std_ui_next_y(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st)) }
     if m == "tabs" { return std_ui_tabs(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st), vm_eval_expr(eargs[7], env, st)) }
+    if m == "titlebar" { return std_ui_titlebar(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st)) }
     throw "unknown ui method '." + m + "'"
 }
 
-fn vm_eval_call(e, env, st) {
-    if e.callee.kind == "Member" {
-        if e.callee.object.kind == "Ident" {
+fn vm_eval_member_call(e, env, st) {
+    if e.callee.object.kind == "Ident" {
             mod = e.callee.object.name
             m = e.callee.prop
             if mod == "fs" {
@@ -1051,7 +1088,12 @@ fn vm_eval_call(e, env, st) {
         if m == "split" { return obj.split(vm_eval_expr(e.args[0], env, st)) }
         if m == "replace" { return obj.replace(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
         if m == "join" { return obj.join(vm_eval_expr(e.args[0], env, st)) }
-        throw "unknown method '." + m + "'"
+        throw "unknown method '." + m + "' on " + typeof(obj)
+}
+
+fn vm_eval_call(e, env, st) {
+    if e.callee.kind == "Member" {
+        return vm_eval_member_call(e, env, st)
     }
 
     if e.callee.kind == "Ident" {
@@ -1090,5 +1132,5 @@ fn vm_eval_call(e, env, st) {
         }
         return inst
     }
-    throw "value is not callable"
+    throw "value of type '" + typeof(callee) + "' is not callable"
 }

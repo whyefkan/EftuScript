@@ -246,6 +246,23 @@ fn bc_emit_call(e, ctx) {
             if mod == "time" {
                 if m == "ms" and len(e.args) == 0 { bc_emit(ctx, 52, 0); return }
                 if m == "now" and len(e.args) == 0 { bc_emit(ctx, 62, 0); return }
+                if m == "sleep" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 26); return }
+            }
+            if mod == "fs" {
+                if m == "read" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 17); return }
+                if m == "exists" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 18); return }
+                if m == "size" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 19); return }
+                if m == "remove" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 20); return }
+                if m == "mkdir" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 21); return }
+                if m == "list" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 22); return }
+                if m == "write" and len(e.args) == 2 { bc_emit_expr(e.args[0], ctx); bc_emit_expr(e.args[1], ctx); bc_emit(ctx, 63, 8); return }
+                if m == "append" and len(e.args) == 2 { bc_emit_expr(e.args[0], ctx); bc_emit_expr(e.args[1], ctx); bc_emit(ctx, 63, 9); return }
+            }
+            if mod == "path" {
+                if m == "base" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 23); return }
+                if m == "dir" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 24); return }
+                if m == "ext" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 25); return }
+                if m == "join" and len(e.args) == 2 { bc_emit_expr(e.args[0], ctx); bc_emit_expr(e.args[1], ctx); bc_emit(ctx, 63, 10); return }
             }
             if mod == "sys" and m == "args" and len(e.args) == 0 { bc_emit(ctx, 62, 1); return }
             if mod == "json" {
@@ -301,6 +318,7 @@ fn bc_emit_call(e, ctx) {
         if nm == "float" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 50, 0); return }
         if nm == "len" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 44, 0); return }
         if nm == "ord" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 11); return }
+        if nm == "typeof" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 27); return }
         if nm == "chr" and len(e.args) == 1 { bc_emit_expr(e.args[0], ctx); bc_emit(ctx, 62, 12); return }
         if nm == "assert" and (len(e.args) == 1 or len(e.args) == 2) {
             for a in e.args { bc_emit_expr(a, ctx) }
