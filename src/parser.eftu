@@ -43,7 +43,7 @@ fn parse_prop_name(p) -> str {
 }
 
 fn parse(tokens: list) {
-    p = {"tokens": tokens, "pos": 0}
+    p = {"tokens": tokens, "pos": 0, "depth": 0}
     stmts = []
     skip_seps(p)
     while cur(p).kind != "EOF" {
@@ -54,6 +54,8 @@ fn parse(tokens: list) {
 }
 
 fn parse_block(p) {
+    p["depth"] = p.depth + 1
+    if p.depth > 128 { throw "Parser error at line " + str(cur(p).line) + ": maximum nesting depth (128) exceeded" }
     expect(p, "LBRACE")
     stmts = []
     skip_seps(p)
@@ -62,6 +64,7 @@ fn parse_block(p) {
         skip_seps(p)
     }
     expect(p, "RBRACE")
+    p["depth"] = p.depth - 1
     return stmts
 }
 
@@ -76,7 +79,11 @@ fn parse_stmt_inner(p) {
     t = cur(p)
     if t.kind == "IMPORT" {
         advance(p)
-        pt = advance(p)
+        pt = cur(p)
+        if pt.kind != "STRING" and pt.kind != "RAW_STRING" {
+            throw "Parser error at line " + str(pt.line) + ": expected string path after import, got " + pt.kind
+        }
+        advance(p)
         alias = ""
         if cur(p).kind == "AS" {
             advance(p)
@@ -331,14 +338,18 @@ fn parse_if(p) {
 }
 
 fn parse_expr(p, allow_block: bool) {
+    p["depth"] = p.depth + 1
+    if p.depth > 128 { throw "Parser error at line " + str(cur(p).line) + ": maximum expression nesting depth (128) exceeded" }
     cond = parse_or(p, allow_block)
     if cur(p).kind == "QUESTION" {
         advance(p)
         t_val = parse_expr(p, allow_block)
         expect(p, "COLON")
         f_val = parse_expr(p, allow_block)
+        p["depth"] = p.depth - 1
         return {"kind": "Ternary", "cond": cond, "then": t_val, "else": f_val}
     }
+    p["depth"] = p.depth - 1
     return cond
 }
 

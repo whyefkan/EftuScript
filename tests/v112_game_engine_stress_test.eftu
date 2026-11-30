@@ -1,0 +1,174 @@
+# EftuScript Heavy Game Engine Stress Test (VM + AOT)
+# Tests: math trig, 2D sprite PPM/BMP loading & blitting, 3D Z-buffer rasterizer, multi-key input, audio, 64-canvas pool
+
+# 1. Math Trigonometry Precision & 5000-iter Identity Stress
+pi = math.pi()
+assert(pi > 3.14159 and pi < 3.14160, "math.pi accurate")
+assert(math.abs(math.sin(0.0)) < 0.000001 and math.abs(math.cos(0.0) - 1.0) < 0.000001, "sin/cos(0)")
+assert(math.abs(math.sin(pi / 2.0) - 1.0) < 0.000001 and math.abs(math.cos(pi) + 1.0) < 0.000001, "sin(pi/2), cos(pi)")
+assert(math.abs(math.tan(pi / 4.0) - 1.0) < 0.000001, "tan(pi/4) == 1")
+assert(math.abs(math.atan2(1.0, 1.0) - pi / 4.0) < 0.000001, "atan2(1,1)")
+assert(math.abs(math.atan2(-1.0, -1.0) + 3.0 * pi / 4.0) < 0.000001, "atan2(-1,-1)")
+
+for i in 0..<5000 {
+    ang = float(i) * 0.013
+    s = math.sin(ang)
+    co = math.cos(ang)
+    id_err = math.abs(s * s + co * co - 1.0)
+    assert(id_err < 0.000001, "sin^2+cos^2 == 1")
+}
+
+# 2. 2D Sprite Loading (PPM P6 + 24-bit BMP) & Colorkey Blitting Stress
+spr = gui.canvas(32, 32)
+gui.clear(spr, 0xFF00FF)
+gui.rect(spr, 4, 4, 24, 24, 0x22C55E)
+gui.rect(spr, 10, 10, 12, 12, 0x3B82F6)
+ppm_path = "/tmp/eftu_ge_spr.ppm"
+assert(gui.save_ppm(spr, ppm_path) == true, "save_ppm ok")
+
+loaded_ppm = gui.load_img(ppm_path)
+assert(loaded_ppm >= 0, "load_img PPM ok")
+assert(gui.img_w(loaded_ppm) == 32 and gui.img_h(loaded_ppm) == 32, "PPM dims exact")
+assert(gui.get_pixel(loaded_ppm, 0, 0) == 0xFF00FF, "PPM corner magenta")
+assert(gui.get_pixel(loaded_ppm, 6, 6) == 0x22C55E, "PPM green pixel")
+assert(gui.get_pixel(loaded_ppm, 12, 12) == 0x3B82F6, "PPM blue pixel")
+
+# Generate a real 2x2 uncompressed 24-bit BMP (bottom-up: row 0 = bottom, row 1 = top; stride = 8 bytes)
+bmp_path = "/tmp/eftu_ge_spr.bmp"
+bmp_bytes = [
+    66, 77, 70, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0,
+    40, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 1, 0, 24, 0,
+    0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    # Bottom row (y=1): (0,1)=Blue(255,0,0 BGR), (1,1)=White(255,255,255) + 2 pad bytes
+    255, 0, 0, 255, 255, 255, 0, 0,
+    # Top row (y=0): (0,0)=Red(0,0,255 BGR), (1,0)=Green(0,255,0 BGR) + 2 pad bytes
+    0, 0, 255, 0, 255, 0, 0, 0
+]
+fs.write_bytes(bmp_path, bmp_bytes)
+loaded_bmp = gui.load_img(bmp_path)
+assert(loaded_bmp >= 0, "load_img 24-bit BMP ok")
+assert(gui.img_w(loaded_bmp) == 2 and gui.img_h(loaded_bmp) == 2, "BMP dims 2x2")
+assert(gui.get_pixel(loaded_bmp, 0, 0) == 0xFF0000, "BMP (0,0) red")
+assert(gui.get_pixel(loaded_bmp, 1, 0) == 0x00FF00, "BMP (1,0) green")
+assert(gui.get_pixel(loaded_bmp, 0, 1) == 0x0000FF, "BMP (0,1) blue")
+assert(gui.get_pixel(loaded_bmp, 1, 1) == 0xFFFFFF, "BMP (1,1) white")
+
+# Corrupt & missing image safety
+assert(gui.load_img("/tmp/eftu_definitely_missing_xyz.bmp") == -1, "missing img returns -1")
+bad_img = "/tmp/eftu_ge_bad.img"
+fs.write(bad_img, "NOT_AN_IMAGE_AT_ALL")
+assert(gui.load_img(bad_img) == -1, "corrupt img returns -1")
+
+# Blit opaque + colorkey transparency + 1000 OOB clipping stress
+dst = gui.canvas(128, 128)
+gui.clear(dst, 0x111111)
+gui.blit(dst, loaded_ppm, 10, 10, 0xFF00FF)
+assert(gui.get_pixel(dst, 10, 10) == 0x111111, "colorkey magenta stayed transparent")
+assert(gui.get_pixel(dst, 16, 16) == 0x22C55E, "sprite opaque pixel drawn")
+assert(gui.get_pixel(dst, 22, 22) == 0x3B82F6, "sprite center pixel drawn")
+
+gui.blit(dst, loaded_ppm, 60, 60)
+assert(gui.get_pixel(dst, 60, 60) == 0xFF00FF, "opaque blit copies magenta too")
+
+# Self-blit and extreme OOB blit stress (1000 iterations)
+gui.blit(dst, dst, 0, 0)
+for i in 0..<1000 {
+    ox = (i % 7 - 3) * 40
+    oy = (i % 5 - 2) * 50
+    gui.blit(dst, loaded_ppm, ox, oy, 0xFF00FF)
+}
+gui.blit(dst, loaded_ppm, -9999, -9999)
+gui.blit(dst, loaded_ppm, 9999, 9999)
+
+assert(gui.free(spr) == true and gui.free(loaded_ppm) == true and gui.free(loaded_bmp) == true and gui.free(dst) == true, "2D canvases freed")
+fs.remove(ppm_path)
+fs.remove(bmp_path)
+fs.remove(bad_img)
+
+# 3. 3D Software Rasterizer + Z-Buffer Occlusion & Heavy Cube Stress
+c3 = gui.canvas(320, 240)
+gui.clear(c3, 0x0A0A14)
+gui.zclear(c3)
+
+# Test A: Back-to-Front (far red z=10, then near blue z=2 -> blue wins)
+gui.tri3d(c3, 40, 40, 10.0, 200, 40, 10.0, 120, 200, 10.0, 0xFF0000)
+gui.tri3d(c3, 60, 50, 2.0, 180, 50, 2.0, 120, 180, 2.0, 0x0000FF)
+assert(gui.get_pixel(c3, 120, 100) == 0x0000FF, "Z-buffer near overwrites far")
+
+# Test B: Front-to-Back (near green z=1.5, then far yellow z=9.0 -> green MUST stay!)
+gui.zclear(c3)
+gui.clear(c3, 0x000000)
+gui.tri3d(c3, 60, 50, 1.5, 180, 50, 1.5, 120, 180, 1.5, 0x00FF00)
+gui.tri3d(c3, 40, 40, 9.0, 200, 40, 9.0, 120, 200, 9.0, 0xFFFF00)
+assert(gui.get_pixel(c3, 120, 100) == 0x00FF00, "Z-buffer rejects far behind near")
+assert(gui.get_pixel(c3, 55, 48) == 0xFFFF00, "far triangle visible where not occluded")
+
+# Test C: Behind-camera (z <= 0), degenerate collinear, and huge OOB coords never crash
+gui.tri3d(c3, 10, 10, -5.0, 300, 10, -5.0, 150, 220, -5.0, 0xFFFFFF)
+assert(gui.get_pixel(c3, 120, 100) == 0x00FF00, "negative Z behind camera rejected")
+gui.tri3d(c3, 10, 10, 1.0, 20, 20, 1.0, 30, 30, 1.0, 0xFFFFFF)
+gui.tri3d(c3, -50000, -50000, 5.0, 50000, -50000, 5.0, 0, 50000, 5.0, 0x123456)
+
+# Test D: Full 3D Rotating Cube (30 frames x 12 triangles = 360 projected Z-buffered 3D tris!)
+verts = [
+    [-1.0, -1.0, -1.0], [1.0, -1.0, -1.0], [1.0, 1.0, -1.0], [-1.0, 1.0, -1.0],
+    [-1.0, -1.0,  1.0], [1.0, -1.0,  1.0], [1.0, 1.0,  1.0], [-1.0, 1.0,  1.0]
+]
+tris = [
+    [0, 1, 2, 0xEF4444], [0, 2, 3, 0xEF4444],
+    [4, 6, 5, 0x3B82F6], [4, 7, 6, 0x3B82F6],
+    [0, 4, 5, 0x22C55E], [0, 5, 1, 0x22C55E],
+    [2, 6, 7, 0xEAB308], [2, 7, 3, 0xEAB308],
+    [0, 3, 7, 0xA855F7], [0, 7, 4, 0xA855F7],
+    [1, 5, 6, 0x06B6D4], [1, 6, 2, 0x06B6D4]
+]
+for fr in 0..<30 {
+    gui.clear(c3, 0x0F172A)
+    gui.zclear(c3)
+    ay = float(fr) * 0.12
+    ax = float(fr) * 0.07
+    cy = math.cos(ay); sy = math.sin(ay)
+    cx = math.cos(ax); sx = math.sin(ax)
+    proj = []
+    for v in verts {
+        x = v[0]; y = v[1]; z = v[2]
+        x1 = x * cy - z * sy
+        z1 = x * sy + z * cy
+        y2 = y * cx - z1 * sx
+        z2 = y * sx + z1 * cx + 4.0
+        px = 160.0 + (x1 * 180.0) / z2
+        py = 120.0 - (y2 * 180.0) / z2
+        proj.push([px, py, z2])
+    }
+    for t in tris {
+        p0 = proj[t[0]]; p1 = proj[t[1]]; p2 = proj[t[2]]
+        gui.tri3d(c3, p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], t[3])
+    }
+}
+center_px = gui.get_pixel(c3, 160, 120)
+assert(center_px != 0x0F172A, "3D rotating cube rendered at screen center")
+assert(gui.free(c3) == true, "3D canvas + zbuf freed")
+
+# 4. High-Capacity 64-Canvas Pool Stress (40 simultaneous sprite canvases -> 0 leaked bytes)
+pool = []
+for i in 0..<40 {
+    cid = gui.canvas(32, 32)
+    gui.clear(cid, i * 1000)
+    pool.push(cid)
+}
+assert(gui.mem_stats().canvases == 40, "40 simultaneous sprite canvases active")
+for cid in pool { assert(gui.free(cid) == true, "pool free") }
+st_end = gui.mem_stats()
+assert(st_end.canvases == 0 and st_end.bytes == 0, "0 leaked bytes after 40-canvas + 3D stress")
+
+# 5. Multi-Key Input Safety
+assert(gui.key_down(-1, "W") == false, "invalid win key_down false")
+assert(gui.key_down(99, "SPACE") == false, "oob win key_down false")
+assert(gui.key_down(0, "INVALID_KEY_XYZ") == false, "unknown key false")
+
+# 6. Audio Module Safety (missing file, shell-injection guard, beep clamp)
+assert(audio.play("/tmp/eftu_no_such_sound.wav") == false, "missing wav returns false")
+assert(audio.play("; echo SHELL_INJECTION_TEST") == false, "shell metachar path rejected")
+audio.beep(440, 10)
+
+print("HEAVY GAME ENGINE STRESS SUITE PASSED!")

@@ -252,10 +252,14 @@ fn vm_exec_stmt(s, env, st) {
                 obj[tgt.prop] = obj[tgt.prop] + val
             } else if s.op == "-=" {
                 obj[tgt.prop] = obj[tgt.prop] - val
+            } else if s.op == "*=" {
+                obj[tgt.prop] = obj[tgt.prop] * val
+            } else if s.op == "/=" {
+                obj[tgt.prop] = obj[tgt.prop] / val
             } else {
                 obj[tgt.prop] = val
             }
-            st.val = val
+            st.val = obj[tgt.prop]
             return
         }
         throw "invalid assignment target"
@@ -347,9 +351,8 @@ fn vm_exec_stmt(s, env, st) {
         it2 = s.has("iter2") ? s.iter2 : ""
         if it2 != "" {
             if len(items) == 0 { st.val = nil; return }
-            mks = items.keys()
-            if len(mks) > 0 {
-                for mk in mks {
+            if typeof(items) == "map" {
+                for mk in items.keys() {
                     env.vars[s.iter] = mk
                     env.vars[it2] = items[mk]
                     vm_exec_block(s.body, env, st)
@@ -404,9 +407,11 @@ fn vm_exec_stmt(s, env, st) {
     }
 
     if k == "TryCatch" {
+        saved_depth = st.depth
         try {
             vm_exec_block(s["try"], env, st)
         } catch err {
+            st.depth = saved_depth
             st.sig = ""
             if s["var"] != "" {
                 env.vars[s["var"]] = err
@@ -679,6 +684,18 @@ fn vm_call_gui(m: str, eargs: list, env, st) {
     }
     if m == "clip_set" { return gui.clip_set(vm_eval_expr(eargs[0], env, st)) }
     if m == "clip_get" { return gui.clip_get() }
+    if m == "key_down" { return gui.key_down(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st)) }
+    if m == "img_w" { return gui.img_w(vm_eval_expr(eargs[0], env, st)) }
+    if m == "img_h" { return gui.img_h(vm_eval_expr(eargs[0], env, st)) }
+    if m == "load_img" { return gui.load_img(vm_eval_expr(eargs[0], env, st)) }
+    if m == "blit" {
+        ck = len(eargs) >= 5 ? vm_eval_expr(eargs[4], env, st) : -1
+        return gui.blit(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), ck)
+    }
+    if m == "zclear" { return gui.zclear(vm_eval_expr(eargs[0], env, st)) }
+    if m == "tri3d" {
+        return gui.tri3d(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st), vm_eval_expr(eargs[7], env, st), vm_eval_expr(eargs[8], env, st), vm_eval_expr(eargs[9], env, st), vm_eval_expr(eargs[10], env, st))
+    }
     throw "unknown gui method '." + m + "'"
 }
 
@@ -761,6 +778,11 @@ fn vm_eval_member_call(e, env, st) {
                 if m == "floor" { x = vm_eval_expr(e.args[0], env, st); xi = int(x); if x < xi { xi -= 1 }; return xi }
                 if m == "ceil" { x = vm_eval_expr(e.args[0], env, st); xi = int(x); if x > xi { xi += 1 }; return xi }
                 if m == "round" { x = vm_eval_expr(e.args[0], env, st); return x >= 0 ? int(x + 0.5) : int(x - 0.5) }
+                if m == "sin" { return math.sin(vm_eval_expr(e.args[0], env, st)) }
+                if m == "cos" { return math.cos(vm_eval_expr(e.args[0], env, st)) }
+                if m == "tan" { return math.tan(vm_eval_expr(e.args[0], env, st)) }
+                if m == "atan2" { return math.atan2(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "pi" { return math.pi() }
                 if m == "randint" { return math.randint(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
             }
             if mod == "crypto" {
@@ -993,43 +1015,46 @@ fn vm_eval_member_call(e, env, st) {
             }
             if mod == "gui" { return vm_call_gui(m, e.args, env, st) }
             if mod == "ui" { return vm_call_ui(m, e.args, env, st) }
+            if mod == "audio" {
+                if m == "beep" { return audio.beep(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
+                if m == "play" { return audio.play(vm_eval_expr(e.args[0], env, st)) }
+            }
         }
 
         obj = vm_eval_expr(e.callee.object, env, st)
         m = e.callee.prop
-        # 1. Check impl methods on struct instances (obj._type)
-        has_t = false
-        try { has_t = obj.has("_type") } catch _e { has_t = false }
-        if has_t {
-            tname = obj._type
-            if st.impls.has(tname) and st.impls[tname].has(m) {
-                av = [obj]
-                for a in e.args { av.push(vm_eval_expr(a, env, st)) }
-                return vm_invoke_fn(st.impls[tname][m], av, st)
-            }
-        }
-        # 2. Check map-stored callable (aliased module import or map closure!)
-        has_m = false
-        try { has_m = obj.has(m) } catch _e { has_m = false }
-        if has_m {
-            mv = obj[m]
-            is_fn = false
-            try { is_fn = mv.has("_fn") } catch _e { is_fn = false }
-            if is_fn {
-                av = []
-                for a in e.args { av.push(vm_eval_expr(a, env, st)) }
-                return vm_invoke_fn(mv, av, st)
-            }
-            is_st = false
-            try { is_st = mv.has("_struct") } catch _e { is_st = false }
-            if is_st {
-                inst = {"_type": mv.name}
-                idx = 0
-                while idx < len(mv.fields) {
-                    inst[mv.fields[idx]] = vm_eval_expr(e.args[idx], env, st)
-                    idx += 1
+        # Fast O(1) type guard: skip map/struct lookups on primitives, strings, and lists!
+        ot = typeof(obj)
+        if ot != "str" and ot != "list" and ot != "int" and ot != "float" and ot != "bool" and ot != "nil" {
+            # 1. Check impl methods on struct instances (obj._type)
+            if obj.has("_type") {
+                tname = obj._type
+                if st.impls.has(tname) and st.impls[tname].has(m) {
+                    av = [obj]
+                    for a in e.args { av.push(vm_eval_expr(a, env, st)) }
+                    return vm_invoke_fn(st.impls[tname][m], av, st)
                 }
-                return inst
+            }
+            # 2. Check map-stored callable (aliased module import or map closure!)
+            if obj.has(m) {
+                mv = obj[m]
+                mt = typeof(mv)
+                if mt != "str" and mt != "list" and mt != "int" and mt != "float" and mt != "bool" and mt != "nil" {
+                    if mv.has("_fn") {
+                        av = []
+                        for a in e.args { av.push(vm_eval_expr(a, env, st)) }
+                        return vm_invoke_fn(mv, av, st)
+                    }
+                    if mv.has("_struct") {
+                        inst = {"_type": mv.name}
+                        idx = 0
+                        while idx < len(mv.fields) {
+                            inst[mv.fields[idx]] = vm_eval_expr(e.args[idx], env, st)
+                            idx += 1
+                        }
+                        return inst
+                    }
+                }
             }
         }
         if m == "push" { return obj.push(vm_eval_expr(e.args[0], env, st)) }
@@ -1118,19 +1143,22 @@ fn vm_eval_call(e, env, st) {
     }
 
     callee = vm_eval_expr(e.callee, env, st)
-    if callee.has("_fn") {
-        av = []
-        for a in e.args { av.push(vm_eval_expr(a, env, st)) }
-        return vm_invoke_fn(callee, av, st)
-    }
-    if callee.has("_struct") {
-        inst = {"_type": callee.name}
-        idx = 0
-        while idx < len(callee.fields) {
-            inst[callee.fields[idx]] = vm_eval_expr(e.args[idx], env, st)
-            idx += 1
+    ct = typeof(callee)
+    if ct != "str" and ct != "list" and ct != "int" and ct != "float" and ct != "bool" and ct != "nil" {
+        if callee.has("_fn") {
+            av = []
+            for a in e.args { av.push(vm_eval_expr(a, env, st)) }
+            return vm_invoke_fn(callee, av, st)
         }
-        return inst
+        if callee.has("_struct") {
+            inst = {"_type": callee.name}
+            idx = 0
+            while idx < len(callee.fields) {
+                inst[callee.fields[idx]] = vm_eval_expr(e.args[idx], env, st)
+                idx += 1
+            }
+            return inst
+        }
     }
-    throw "value of type '" + typeof(callee) + "' is not callable"
+    throw "value of type '" + ct + "' is not callable"
 }

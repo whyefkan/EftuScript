@@ -7,8 +7,8 @@ import "bytecode.eftu"
 import "elf64.eftu"
 import "diag.eftu"
 
-const VERSION = "EftuScript 1.1.1"
-const CURRENT_TAG = "v1.1.1"
+const VERSION = "EftuScript 1.2.0"
+const CURRENT_TAG = "v1.2.0"
 const OFFICIAL_REPO = "whyefkan/EftuScript"
 
 fn infer_expr_type(e, env_types) -> str {
@@ -72,6 +72,9 @@ fn check_stmts(stmts: list, env_types, consts, fn_sigs, errs: list) {
             for arm in s.arms { check_stmts(arm.body, env_types, consts, fn_sigs, errs) }
         } else if k == "While" or k == "For" {
             check_stmts(s.body, env_types, consts, fn_sigs, errs)
+        } else if k == "TryCatch" {
+            check_stmts(s["try"], env_types, consts, fn_sigs, errs)
+            check_stmts(s["catch"], env_types, consts, fn_sigs, errs)
         } else if k == "ExprStmt" and s.expr.kind == "Call" and s.expr.callee.kind == "Ident" {
             cn = s.expr.callee.name
             if fn_sigs.has(cn) {
@@ -373,17 +376,27 @@ if mode == "fmt" {
         sys.exit(1)
     }
     write_back = args[1] == "--write" or args[1] == "-w"
-    src_path = write_back ? args[2] : args[1]
-    src = fs.read(src_path)
-    parse(tokenize(src))
-    formatted = format_eftu_source(src)
-    if write_back {
-        fs.write(src_path, formatted)
-        print(cli.color("✓ Formatted ", "green") + src_path)
-    } else {
-        print(formatted)
+    if write_back and len(args) < 3 {
+        print(cli.color("error[E000]", "red") + ": usage: eftu fmt --write <file.eftu>")
+        sys.exit(1)
     }
-    sys.exit(0)
+    src_path = write_back ? args[2] : args[1]
+    src = ""
+    try {
+        src = fs.read(src_path)
+        parse(tokenize(src))
+        formatted = format_eftu_source(src)
+        if write_back {
+            fs.write(src_path, formatted)
+            print(cli.color("✓ Formatted ", "green") + src_path)
+        } else {
+            print(formatted)
+        }
+        sys.exit(0)
+    } catch err {
+        report_error("E001", err, src_path, src)
+        sys.exit(1)
+    }
 }
 
 if mode == "run" {
@@ -561,6 +574,10 @@ if mode == "package" {
     }
     src_path = args[pidx]
     app_name = args[pidx + 1]
+    if not re.match("^[A-Za-z0-9._-]+$", app_name) or app_name == "." or app_name == ".." {
+        print(cli.color("error[E000]", "red") + ": invalid app_name '" + app_name + "' (use letters, digits, '.', '_', '-')")
+        sys.exit(1)
+    }
     out_dir = len(args) >= pidx + 3 ? args[pidx + 2] : "dist/" + app_name
     cur_os = sys.os()
     bin_file = cur_os == "windows" ? app_name + ".exe" : app_name
@@ -676,6 +693,10 @@ if mode == "build" {
     if len(args) >= 4 and args[1] == "--installer" {
         src_path = args[2]
         app_name = args[3]
+        if not re.match("^[A-Za-z0-9._-]+$", app_name) or app_name == "." or app_name == ".." {
+            print(cli.color("error[E000]", "red") + ": invalid app_name '" + app_name + "' (use letters, digits, '.', '_', '-')")
+            sys.exit(1)
+        }
         is_w = sys.os() == "windows"
         cc = detect_cc()
         if cc == "" { print(cli.color("error[E012]", "red") + ": --installer requires a C compiler (cc/gcc/clang)"); sys.exit(1) }
@@ -767,14 +788,20 @@ if mode == "build" {
     if len(args) >= 4 and args[1] == "--lib" {
         src_path = args[2]
         out_path = args[3]
+        cc = detect_cc()
+        if cc == "" { print(cli.color("error[E012]", "red") + ": --lib requires a C compiler (cc/gcc/clang)"); sys.exit(1) }
         tmp_c = out_path + ".eftu.c"
         hdr_path = out_path + ".h"
-
-        lib = compile_lib(src_path)
-        fs.write(tmp_c, lib.c)
-        fs.write(hdr_path, lib.h + "\n")
-
-        cc = detect_cc()
+        src = ""
+        try {
+            src = fs.read(src_path)
+            lib = compile_lib(src_path)
+            fs.write(tmp_c, lib.c)
+            fs.write(hdr_path, lib.h + "\n")
+        } catch err {
+            report_error("E010", err, src_path, src)
+            sys.exit(1)
+        }
         res = sys.exec(cc + " -O3 -w " + cc_shared_flags() + " \"" + tmp_c + "\" " + cc_link_flags() + " -o \"" + out_path + "\"")
         fs.remove(tmp_c)
         if not res.ok {

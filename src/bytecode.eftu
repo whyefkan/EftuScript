@@ -142,6 +142,14 @@ fn bc_emit_expr(e, ctx) {
         ctx.ok = false; return
     }
     if k == "Unary" {
+        if e.op == "-" and e.right.kind == "Int" and e.right.val >= -4611686018427387900 and e.right.val <= 4611686018427387900 {
+            bc_emit(ctx, 1, bc_const(ctx, 0 - e.right.val))
+            return
+        }
+        if e.op == "not" and e.right.kind == "Bool" {
+            bc_emit(ctx, 1, bc_const(ctx, not e.right.val))
+            return
+        }
         bc_emit_expr(e.right, ctx)
         if e.op == "-" { bc_emit(ctx, 27, 0); return }
         if e.op == "not" { bc_emit(ctx, 28, 0); return }
@@ -159,6 +167,32 @@ fn bc_emit_expr(e, ctx) {
     }
     if k == "Binary" {
         op = e.op
+        # Compile-time constant folding in Turbo Bytecode VM (1 OP_CONST instead of 3 ops!)
+        if e.left.kind == "Int" and e.right.kind == "Int" {
+            lv = e.left.val; rv = e.right.val
+            if lv >= -2147483647 and lv <= 2147483647 and rv >= -2147483647 and rv <= 2147483647 {
+                if op == "+" { bc_emit(ctx, 1, bc_const(ctx, lv + rv)); return }
+                if op == "-" { bc_emit(ctx, 1, bc_const(ctx, lv - rv)); return }
+                if op == "*" { bc_emit(ctx, 1, bc_const(ctx, lv * rv)); return }
+                if op == "//" and rv != 0 { bc_emit(ctx, 1, bc_const(ctx, lv // rv)); return }
+                if op == "%" and rv != 0 { bc_emit(ctx, 1, bc_const(ctx, lv % rv)); return }
+                if op == "&" { bc_emit(ctx, 1, bc_const(ctx, lv & rv)); return }
+                if op == "|" { bc_emit(ctx, 1, bc_const(ctx, lv | rv)); return }
+                if op == "^" { bc_emit(ctx, 1, bc_const(ctx, lv ^ rv)); return }
+                if op == "<<" and rv >= 0 and rv <= 30 { bc_emit(ctx, 1, bc_const(ctx, lv << rv)); return }
+                if op == ">>" and rv >= 0 and rv <= 62 { bc_emit(ctx, 1, bc_const(ctx, lv >> rv)); return }
+                if op == "==" { bc_emit(ctx, 1, bc_const(ctx, lv == rv)); return }
+                if op == "!=" { bc_emit(ctx, 1, bc_const(ctx, lv != rv)); return }
+                if op == "<" { bc_emit(ctx, 1, bc_const(ctx, lv < rv)); return }
+                if op == "<=" { bc_emit(ctx, 1, bc_const(ctx, lv <= rv)); return }
+                if op == ">" { bc_emit(ctx, 1, bc_const(ctx, lv > rv)); return }
+                if op == ">=" { bc_emit(ctx, 1, bc_const(ctx, lv >= rv)); return }
+            }
+        }
+        if op == "+" and e.left.kind == "Str" and e.right.kind == "Str" and (e.left.raw or not e.left.val.contains('{')) and (e.right.raw or not e.right.val.contains('{')) {
+            bc_emit(ctx, 1, bc_const(ctx, e.left.val + e.right.val))
+            return
+        }
         if op == "and" {
             bc_emit_expr(e.left, ctx)
             jz = bc_emit(ctx, 31, 0)

@@ -15,35 +15,47 @@ fn is_digit(ch: str) -> bool {
 }
 
 fn lookup_keyword(word: str) -> str {
-    kws = {
-        "fn": "FN",
-        "const": "CONST",
-        "if": "IF",
-        "else": "ELSE",
-        "while": "WHILE",
-        "for": "FOR",
-        "in": "IN",
-        "break": "BREAK",
-        "continue": "CONTINUE",
-        "return": "RETURN",
-        "true": "TRUE",
-        "false": "FALSE",
-        "nil": "NIL",
-        "and": "AND",
-        "or": "OR",
-        "not": "NOT",
-        "import": "IMPORT",
-        "as": "AS",
-        "struct": "STRUCT",
-        "impl": "IMPL",
-        "match": "MATCH",
-        "try": "TRY",
-        "catch": "CATCH",
-        "throw": "THROW"
+    n = len(word)
+    if n < 2 or n > 8 { return "IDENT" }
+    if n == 2 {
+        if word == "fn" { return "FN" }
+        if word == "if" { return "IF" }
+        if word == "in" { return "IN" }
+        if word == "or" { return "OR" }
+        if word == "as" { return "AS" }
+        return "IDENT"
     }
-    if kws.has(word) {
-        return kws[word]
+    if n == 3 {
+        if word == "for" { return "FOR" }
+        if word == "nil" { return "NIL" }
+        if word == "and" { return "AND" }
+        if word == "not" { return "NOT" }
+        if word == "try" { return "TRY" }
+        return "IDENT"
     }
+    if n == 4 {
+        if word == "else" { return "ELSE" }
+        if word == "true" { return "TRUE" }
+        if word == "impl" { return "IMPL" }
+        return "IDENT"
+    }
+    if n == 5 {
+        if word == "const" { return "CONST" }
+        if word == "while" { return "WHILE" }
+        if word == "break" { return "BREAK" }
+        if word == "false" { return "FALSE" }
+        if word == "match" { return "MATCH" }
+        if word == "catch" { return "CATCH" }
+        if word == "throw" { return "THROW" }
+        return "IDENT"
+    }
+    if n == 6 {
+        if word == "return" { return "RETURN" }
+        if word == "import" { return "IMPORT" }
+        if word == "struct" { return "STRUCT" }
+        return "IDENT"
+    }
+    if n == 8 and word == "continue" { return "CONTINUE" }
     return "IDENT"
 }
 
@@ -146,6 +158,7 @@ fn tokenize(src: str) -> list {
             if ch == "0" and i + 1 < n and (src[i + 1] == "x" or src[i + 1] == "X") {
                 i += 2
                 hv = 0
+                hdigs = 0
                 while i < n {
                     co = ord(src[i])
                     d = -1
@@ -154,9 +167,12 @@ fn tokenize(src: str) -> list {
                     else if co >= 65 and co <= 70 { d = co - 55 }
                     else if co == 95 { i += 1; continue }
                     else { break }
+                    hdigs += 1
+                    if hdigs > 16 { throw "Lexer error at line " + str(line) + ": hex literal overflow" }
                     hv = hv * 16 + d
                     i += 1
                 }
+                if hdigs == 0 { throw "Lexer error at line " + str(line) + ": invalid hex literal" }
                 tokens.push(make_tok("INT", str(hv), line))
                 continue
             }

@@ -43,4 +43,174 @@ rb = fs.read_bytes(tmp_b)
 assert(len(rb) == 6 and rb[0] == 69 and rb[5] == 255, "fs.read_bytes")
 fs.remove(tmp_b)
 
+# 7. Tur #1 — 8-slot Regex Cache + Eviction + Stress Test (2,000 calls)
+re_hits = 0
+for i in 0..<2000 {
+    if re.match("^[a-z]+-[0-9]+$", "eftu-111") { re_hits += 1 }
+}
+assert(re_hits == 2000, "regex cache 2000 hits")
+assert(re.find("[0-9]+", "ver-9876-ok") == "9876", "regex find cached")
+# Evict all 8 slots cleanly
+for k in 0..<12 {
+    assert(re.match("item" + str(k), "x-item" + str(k) + "-y"), "regex cache eviction")
+}
+bad_rx = false
+try { re.match("[unclosed", "abc") } catch _e { bad_rx = true }
+assert(bad_rx, "invalid regex must throw cleanly")
+
+# 8. Tur #1 — Map 1,000-key Insert / Keys / Values / Delete / Clear / Rehash Stress
+big_m = {}
+for i in 0..<1000 { big_m["k" + str(i)] = i * 3 }
+assert(len(big_m) == 1000, "map 1000 len")
+assert(len(big_m.keys()) == 1000 and len(big_m.values()) == 1000, "map pre-alloc keys/values")
+for i in 0..<500 { big_m.delete("k" + str(i)) }
+assert(len(big_m) == 500, "map 500 after delete")
+big_m.clear()
+assert(len(big_m) == 0, "map clear memset")
+big_m["fresh"] = 777
+assert(big_m["fresh"] == 777, "map reuse after clear")
+
+# 9. Tur #1 — UUID v4 Uniqueness (100 unique IDs) & Hex Safety
+seen_u = {}
+for i in 0..<100 {
+    u = uuid.v4()
+    assert(len(u) == 36 and not seen_u.has(u), "unique uuid v4")
+    seen_u[u] = true
+}
+assert(hex.decode(hex.encode("EftuScript!")) == "EftuScript!", "hex roundtrip")
+bad_hx = false
+try { hex.decode("zz") } catch _e { bad_hx = true }
+assert(bad_hx, "invalid hex must throw cleanly")
+
+# 10. Tur #2 — JSON UTF-16 Surrogate Pair Emoji + Fast ESB Stress (500 objects)
+em = json.decode("\"\\uD83D\\uDE00\"")
+assert(len(em) == 4, "json surrogate pair 4-byte UTF-8")
+jarr = []
+for i in 0..<500 { jarr.push({"id": i, "name": "item_" + str(i), "ok": true}) }
+jenc = json.encode(jarr)
+jdec = json.decode(jenc)
+assert(len(jdec) == 500 and jdec[499]["id"] == 499 and jdec[0]["name"] == "item_0", "json 500-obj roundtrip")
+
+# 11. Tur #2 — Windows CRLF CSV Parsing (no hidden \r in last column!)
+rows = csv.parse("name,score\r\nEfkan,100\r\nEftu,99\r\n")
+assert(len(rows) == 3 and rows[0][1] == "score" and rows[1][1] == "100" and rows[2][1] == "99", "csv CRLF strip")
+
+# 12. Tur #2 — URL encode/decode fast ESB roundtrip
+u_in = "hello world & EftuScript=1.1.1/test?a=1+2"
+assert(url.decode(url.encode(u_in)) == u_in, "url roundtrip")
+
+# 13. Tur #4 — Compile-Time Constant Folding (AOT + Turbo Bytecode VM)
+assert(-42 == 0 - 42 and (not false) == true and (not true) == false, "unary fold")
+assert(1024 * 1024 == 1048576 and (1 << 16) == 65536 and (255 & 15) == 15, "int/bit fold")
+assert((100 // 7) == 14 and (100 % 7) == 2 and (5 < 9) == true and (5 == 6) == false, "div/cmp fold")
+assert("Eftu" + "Script" == "EftuScript", "str literal concat fold")
+# Verify div-by-zero is NOT folded away and still throws cleanly!
+dz_caught = false
+try { z = 10 // 0 } catch _e { dz_caught = true }
+assert(dz_caught, "div-by-zero must still throw")
+
+# 14. Tur #5 — Fast Mark-and-Sweep GC Stress (stack-worklist + min/max addr filter)
+keep_graph = {"root": ["eftu", "gc", "fast"], "nested": {"v": 111}}
+for i in 0..<2500 {
+    garbage = {"tmp": [i, str(i), "garbage_" + str(i)]}
+}
+gc.collect()
+st_gc = gc.stats()
+assert(st_gc.cycles >= 1, "gc.collect cycle recorded")
+assert(keep_graph["root"][0] == "eftu" and keep_graph["nested"]["v"] == 111, "live graph survived fast GC")
+
+# 15. Tur #6 — Pure Stdlib Hardening (valid.ip, toml, router, table, ui.slider)
+assert(valid.ip("0.0.0.0") == true and valid.ip("127.0.0.1") == true and valid.ip("255.255.255.255") == true, "valid.ip ok")
+assert(valid.ip("01.2.3.4") == false and valid.ip("1.00.3.4") == false, "valid.ip reject leading zero")
+assert(valid.ip("99999999999999999999.1.1.1") == false and valid.ip("1.2.3.256") == false, "valid.ip reject overflow/256")
+
+t_doc = toml.parse('port = 8080 # inline comment\nflag = true # bool comment\ntitle = "hello # world" # quoted hash\nlone = "\n')
+assert(t_doc["port"] == 8080 and t_doc["flag"] == true, "toml inline comment strip")
+assert(t_doc["title"] == "hello # world", "toml quoted # preserved")
+assert(t_doc["lone"] == '"', "toml lone quote safe")
+
+rm = router.match("/api/users/:id/posts/:pid", "/api/users/42/posts/99?sort=desc&page=2")
+assert(rm.ok == true and rm.params["id"] == "42" and rm.params["pid"] == "99", "router strips ?query")
+
+assert(table.render([], []) == "", "table.render empty headers returns empty")
+assert(ui.slider(0, {"down": true, "mx": 10, "my": 10}, 10, 10, 0, 50, 0, 100, ui.theme("dark")) == 50, "ui.slider zero-width no div0")
+
+# 16. Tur #7 — VM Hardening (member *= /=, depth recovery on throw, clean non-callable error)
+m_obj = {"x": 10}
+m_obj.x *= 3
+assert(m_obj.x == 30, "member *= works")
+m_obj.x /= 5
+assert(m_obj.x == 6, "member /= works")
+
+fn tur7_thrower(n: int) {
+    throw "boom_" + str(n)
+}
+caught_cnt = 0
+for i in 0..<1200 {
+    try { tur7_thrower(i) } catch _e { caught_cnt += 1 }
+}
+assert(caught_cnt == 1200, "VM st.depth recovered across 1200 throws")
+
+nc_err = ""
+try {
+    bad_fn = 42
+    bad_fn()
+} catch e {
+    nc_err = str(e)
+}
+assert(nc_err.contains("not callable"), "clean non-callable error: " + nc_err)
+
+# 17. Tur #9 — Turbo Bytecode VM Shift-UB Guards + 64-bit Pair Canvas Clear (odd & even pixel counts)
+s_val = 1
+assert((s_val << 63) != 0 and (s_val << 64) == 0 and (s_val >> 64) == 0, "shift >= 64 safe no UB")
+neg_s = -8
+assert((neg_s >> 1) == -4 and (neg_s >> 70) == -1, "signed right shift safe")
+# Odd-width x odd-height canvas tests the tail pixel in 64-bit pair clear/zclear!
+odd_c = gui.canvas(17, 19)
+gui.clear(odd_c, 0xABCDEF)
+gui.zclear(odd_c)
+assert(gui.get_pixel(odd_c, 0, 0) == 0xABCDEF and gui.get_pixel(odd_c, 16, 18) == 0xABCDEF, "64-bit pair clear handles odd tail pixel")
+gui.tri3d(odd_c, 0, 0, 2.0, 17, 0, 2.0, 17, 19, 2.0, 0x112233)
+assert(gui.get_pixel(odd_c, 16, 17) == 0x112233, "64-bit pair zclear handles odd tail pixel")
+assert(gui.free(odd_c) == true, "odd canvas freed")
+
+# 18. Tur #10 — DB/TCP/Cache Deadlock & Type Guards + Fast xorshift64* Rand Stress
+bad_db = false
+try { db.insert(123, "users", {"a": 1}) } catch _e { bad_db = true }
+assert(bad_db, "db.insert rejects non-map handle")
+
+bad_port = false
+try { tcp.listen(70000) } catch _e { bad_port = true }
+assert(bad_port, "tcp.listen rejects port > 65535")
+
+bad_cdel = false
+try { cache.del(999) } catch _e { bad_cdel = true }
+assert(bad_cdel, "cache.del rejects non-string without mutex deadlock")
+# Verify cache mutex is NOT deadlocked after bad cache.del!
+cache.set("tur10_ok", "alive", 10)
+assert(cache.get("tur10_ok") == "alive", "cache still responsive after caught error")
+cache.del("tur10_ok")
+
+# Fast rand.int / rand.float 10,000x stress (TLS xorshift64* seeded from /dev/urandom)
+r_sum = 0
+for i in 0..<10000 {
+    rv = rand.int(1, 100)
+    assert(rv >= 1 and rv <= 100, "rand.int in bounds")
+    r_sum += rv
+}
+assert(r_sum > 100000, "rand.int distribution sane")
+
+# 19. Tur #12 — AOT for-in non-list guard + zero-leak throw + fast ev_lit interp
+for_err = false
+try {
+    not_a_list = 42
+    for x in not_a_list { assert(false, "unreachable") }
+} catch _e {
+    for_err = true
+}
+assert(for_err, "for-in on non-list throws cleanly (no SIGSEGV)")
+
+interp_v = "EftuEngine"
+assert("Hello {interp_v} #{12}!" == "Hello EftuEngine #12!", "fast ev_lit string interpolation")
+
 print("v1.1.1 QUALITY, SAFETY & PERF SUITE PASSED!")

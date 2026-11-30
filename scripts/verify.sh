@@ -9,7 +9,7 @@ EFTU="$ROOT/bin/eftu"
 
 echo "=== Verifying $($EFTU --version) ==="
 
-for t in tests/native_v03_test.eftu tests/v05_full_test.eftu tests/v06_full_test.eftu tests/v07_full_test.eftu tests/v071_safety_stdlib_test.eftu tests/v072_server_bg_test.eftu tests/v073_primitives_test.eftu tests/v074_stdlib_dx_test.eftu tests/v075_pure_stdlib_test.eftu tests/v076_toml_tmpl_test.eftu tests/v077_valid_args_test.eftu tests/v078_stats_diff_test.eftu tests/v079_table_router_test.eftu tests/v080_crypto_bundle_test.eftu tests/v081_audit_fixes_test.eftu tests/v083_all42_modules_test.eftu tests/v084_hardening_fuzz_test.eftu tests/v085_rfc8259_json_test.eftu tests/v090_bytecode_vm_test.eftu tests/v100_language_test.eftu tests/v104_hardening_test.eftu tests/v105_methods_perf_test.eftu tests/v106_typeof_gui_canvas_test.eftu tests/v107_gui_window_mem_test.eftu tests/v108_ui_widgets_test.eftu tests/v109_ui_app_input_test.eftu tests/v110_milestone_test.eftu tests/v110_deep_audit_stress_test.eftu tests/v111_quality_perf_test.eftu tests/suite.eftu; do
+for t in tests/native_v03_test.eftu tests/v05_full_test.eftu tests/v06_full_test.eftu tests/v07_full_test.eftu tests/v071_safety_stdlib_test.eftu tests/v072_server_bg_test.eftu tests/v073_primitives_test.eftu tests/v074_stdlib_dx_test.eftu tests/v075_pure_stdlib_test.eftu tests/v076_toml_tmpl_test.eftu tests/v077_valid_args_test.eftu tests/v078_stats_diff_test.eftu tests/v079_table_router_test.eftu tests/v080_crypto_bundle_test.eftu tests/v081_audit_fixes_test.eftu tests/v083_all42_modules_test.eftu tests/v084_hardening_fuzz_test.eftu tests/v085_rfc8259_json_test.eftu tests/v090_bytecode_vm_test.eftu tests/v100_language_test.eftu tests/v104_hardening_test.eftu tests/v105_methods_perf_test.eftu tests/v106_typeof_gui_canvas_test.eftu tests/v107_gui_window_mem_test.eftu tests/v108_ui_widgets_test.eftu tests/v109_ui_app_input_test.eftu tests/v110_milestone_test.eftu tests/v110_deep_audit_stress_test.eftu tests/v111_quality_perf_test.eftu tests/v112_game_engine_stress_test.eftu tests/suite.eftu; do
   echo "[VM]     $t"
   PATH=/nonexistent "$EFTU" test "$ROOT/$t" >/dev/null
   echo "[AOT]    $t"
@@ -94,7 +94,7 @@ PATH=/nonexistent /tmp/eftu_pkg_test/demoapp >/dev/null
 rm -rf /tmp/eftu_pkg_test
 
 echo "[DOCTOR] eftu doctor"
-"$EFTU" doctor | grep -q "EftuScript 1.1.1"
+"$EFTU" doctor | grep -q "EftuScript 1.2.0"
 
 echo "[REPL]   multi-line block & clean EOF exit"
 printf 'fn sq(x) {\n  return x * x\n}\nsq(7)\n' | timeout 3 "$EFTU" | grep -q "=> 49"

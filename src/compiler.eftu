@@ -197,7 +197,7 @@ fn emit_str_interp(s: str, ctx) -> str {
         }
         if s[i] == '{' {
             if buf != "" {
-                parts.push("ev_str(\"" + c_escape(buf) + "\")")
+                parts.push("ev_lit(\"" + c_escape(buf) + "\")")
                 buf = ""
             }
             depth = 1
@@ -226,7 +226,7 @@ fn emit_str_interp(s: str, ctx) -> str {
         i += 1
     }
     if buf != "" or len(parts) == 0 {
-        parts.push("ev_str(\"" + c_escape(buf) + "\")")
+        parts.push("ev_lit(\"" + c_escape(buf) + "\")")
     }
     res = parts[0]
     k = 1
@@ -278,14 +278,45 @@ fn emit_expr(e, ctx) -> str {
         return "v_" + e.name
     }
     if k == "Unary" {
+        if e.op == "-" and e.right.kind == "Int" and e.right.val >= -4611686018427387900 and e.right.val <= 4611686018427387900 {
+            return "ev_int(" + str(0 - e.right.val) + "LL)"
+        }
+        if e.op == "not" and e.right.kind == "Bool" {
+            return e.right.val ? "ev_bool(false)" : "ev_bool(true)"
+        }
         r = emit_expr(e.right, ctx)
         if e.op == "-" { return "ef_neg(" + r + ")" }
         if e.op == "not" { return "ev_bool(!ef_truthy(" + r + "))" }
     }
     if k == "Binary" {
+        op = e.op
+        # Compile-time constant folding for safe Int op Int & plain Str + Str
+        if e.left.kind == "Int" and e.right.kind == "Int" {
+            lv = e.left.val; rv = e.right.val
+            if lv >= -2147483647 and lv <= 2147483647 and rv >= -2147483647 and rv <= 2147483647 {
+                if op == "+" { return "ev_int(" + str(lv + rv) + "LL)" }
+                if op == "-" { return "ev_int(" + str(lv - rv) + "LL)" }
+                if op == "*" { return "ev_int(" + str(lv * rv) + "LL)" }
+                if op == "//" and rv != 0 { return "ev_int(" + str(lv // rv) + "LL)" }
+                if op == "%" and rv != 0 { return "ev_int(" + str(lv % rv) + "LL)" }
+                if op == "&" { return "ev_int(" + str(lv & rv) + "LL)" }
+                if op == "|" { return "ev_int(" + str(lv | rv) + "LL)" }
+                if op == "^" { return "ev_int(" + str(lv ^ rv) + "LL)" }
+                if op == "<<" and rv >= 0 and rv <= 30 { return "ev_int(" + str(lv << rv) + "LL)" }
+                if op == ">>" and rv >= 0 and rv <= 62 { return "ev_int(" + str(lv >> rv) + "LL)" }
+                if op == "==" { return lv == rv ? "ev_bool(true)" : "ev_bool(false)" }
+                if op == "!=" { return lv != rv ? "ev_bool(true)" : "ev_bool(false)" }
+                if op == "<" { return lv < rv ? "ev_bool(true)" : "ev_bool(false)" }
+                if op == "<=" { return lv <= rv ? "ev_bool(true)" : "ev_bool(false)" }
+                if op == ">" { return lv > rv ? "ev_bool(true)" : "ev_bool(false)" }
+                if op == ">=" { return lv >= rv ? "ev_bool(true)" : "ev_bool(false)" }
+            }
+        }
+        if op == "+" and e.left.kind == "Str" and e.right.kind == "Str" and (e.left.raw or not e.left.val.contains('{')) and (e.right.raw or not e.right.val.contains('{')) {
+            return "ev_lit(\"" + c_escape(e.left.val + e.right.val) + "\")"
+        }
         l = emit_expr(e.left, ctx)
         r = emit_expr(e.right, ctx)
-        op = e.op
         if op == "+" { return "ef_add(" + l + ", " + r + ")" }
         if op == "-" { return "ef_sub(" + l + ", " + r + ")" }
         if op == "*" { return "ef_mul(" + l + ", " + r + ")" }
@@ -528,6 +559,9 @@ fn emit_call(e, ctx) -> str {
                 if m == "round" { return "ef_math_round(" + emit_expr(e.args[0], ctx) + ")" }
                 if m == "sin" { return "ef_math_sin(" + emit_expr(e.args[0], ctx) + ")" }
                 if m == "cos" { return "ef_math_cos(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "tan" { return "ef_math_tan(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "atan2" { return "ef_math_atan2(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "pi" { return "ef_math_pi()" }
                 if m == "randint" { return "ef_math_randint(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
             }
             if mod == "crypto" {
@@ -808,6 +842,22 @@ fn emit_call(e, ctx) -> str {
                 }
                 if m == "clip_set" { return "ef_gui_clip_set(" + emit_expr(e.args[0], ctx) + ")" }
                 if m == "clip_get" { return "ef_gui_clip_get()" }
+                if m == "key_down" { return "ef_gui_key_down(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "img_w" { return "ef_gui_img_w(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "img_h" { return "ef_gui_img_h(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "load_img" { return "ef_gui_load_img(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "blit" {
+                    ck = len(e.args) >= 5 ? emit_expr(e.args[4], ctx) : "ev_int(-1)"
+                    return "ef_gui_blit(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + ck + ")"
+                }
+                if m == "zclear" { return "ef_gui_zclear(" + emit_expr(e.args[0], ctx) + ")" }
+                if m == "tri3d" {
+                    return "ef_gui_tri3d(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ", " + emit_expr(e.args[2], ctx) + ", " + emit_expr(e.args[3], ctx) + ", " + emit_expr(e.args[4], ctx) + ", " + emit_expr(e.args[5], ctx) + ", " + emit_expr(e.args[6], ctx) + ", " + emit_expr(e.args[7], ctx) + ", " + emit_expr(e.args[8], ctx) + ", " + emit_expr(e.args[9], ctx) + ", " + emit_expr(e.args[10], ctx) + ")"
+                }
+            }
+            if mod == "audio" {
+                if m == "beep" { return "ef_audio_beep(" + emit_expr(e.args[0], ctx) + ", " + emit_expr(e.args[1], ctx) + ")" }
+                if m == "play" { return "ef_audio_play(" + emit_expr(e.args[0], ctx) + ")" }
             }
             if mod == "task" {
                 if m == "spawn" { return "ef_task_spawn(ef_fn_" + e.args[0].name + ")" }
@@ -1171,12 +1221,13 @@ fn emit_stmt(s, ctx, out: list) {
         }
         if tgt.kind == "Member" {
             o = emit_expr(tgt.object, ctx)
-            if s.op == "+=" {
-                out.push("  ef_map_set(" + o + ", \"" + tgt.prop + "\", ef_add(ef_map_get(" + o + ", \"" + tgt.prop + "\"), " + v + "));")
-            } else if s.op == "-=" {
-                out.push("  ef_map_set(" + o + ", \"" + tgt.prop + "\", ef_sub(ef_map_get(" + o + ", \"" + tgt.prop + "\"), " + v + "));")
-            } else {
+            if s.op == "=" {
                 out.push("  ef_map_set(" + o + ", \"" + tgt.prop + "\", " + v + ");")
+            } else {
+                mo = "ef_mo" + str(ctx.tmp)
+                ctx.tmp += 1
+                opfn = s.op == "+=" ? "ef_add" : (s.op == "-=" ? "ef_sub" : (s.op == "*=" ? "ef_mul" : "ef_div"))
+                out.push("  { EVal " + mo + " = " + o + "; ef_map_set(" + mo + ", \"" + tgt.prop + "\", " + opfn + "(ef_map_get(" + mo + ", \"" + tgt.prop + "\"), " + v + ")); }")
             }
             return
         }
@@ -1239,6 +1290,7 @@ fn emit_stmt(s, ctx, out: list) {
             return
         }
         out.push('  { EVal ' + lv + ' = ' + emit_expr(s.iterable, ctx) + ';')
+        out.push('    if (' + lv + '.kind != EK_LIST) ef_throw_msg("for-in expects a list");')
         out.push('    for (int ' + iv + ' = 0; ' + iv + ' < ' + lv + '.l->len; ' + iv + '++) {')
         out.push("      v_" + s.iter + " = " + lv + ".l->items[" + iv + "];")
         emit_stmts(s.body, ctx, out)
@@ -1263,7 +1315,7 @@ fn emit_stmt(s, ctx, out: list) {
         return
     }
     if k == "Throw" {
-        out.push("  ef_throw_msg(ef_to_cstr(" + emit_expr(s.value, ctx) + "));")
+        out.push('  { char* _em = ef_to_cstr(' + emit_expr(s.value, ctx) + '); char _eb[512]; snprintf(_eb, sizeof(_eb), "%s", _em); free(_em); ef_throw_msg(_eb); }')
         return
     }
     if k == "TryCatch" {
@@ -1543,9 +1595,27 @@ fn compile_lib(entry_path: str) {
     aliases = {}
     load_and_merge(entry_path, loaded, fns, top_stmts, impls, aliases, "")
 
+    # Auto-inject pure EftuScript stdlib modules if referenced
+    has_std = false
+    for f in fns { if f.name == "std_ini_parse" { has_std = true } }
+    if not has_std {
+        esrc = bundle_flatten(entry_path, {})
+        if esrc.contains("ini.") or esrc.contains("query.") or esrc.contains("toml.") or esrc.contains("tmpl.") or esrc.contains("valid.") or esrc.contains("args.") or esrc.contains("stats.") or esrc.contains("diff.") or esrc.contains("table.") or esrc.contains("router.") or esrc.contains("ui.") {
+            sprog = parse(tokenize(std_pure_source()))
+            for sf in sprog.stmts {
+                if sf.kind == "FnDef" { fns.push(sf) }
+            }
+        }
+    }
+
     fn_defs = {}
     for f in fns { fn_defs[f.name] = f }
     ctx = {"tmp": 0, "consts": {}, "fn_defs": fn_defs, "impls": impls, "aliases": aliases, "cur_scope": {}, "lam_fwd": [], "lam_defs": [], "wrapped": {}}
+
+    # Collect top-level module state globals (essential for stateful embedded engines like EftuEngine!)
+    mseen = {}
+    mlocals = []
+    collect_vars(top_stmts, mseen, mlocals)
 
     hdr = []
     hdr.push("#ifndef EFTU_LIB_H")
@@ -1624,12 +1694,12 @@ fn compile_lib(entry_path: str) {
             pi += 1
         }
         cpstr = len(cps) > 0 ? cps.join(", ") : "void"
-        enter_lib = 'g_gc_threaded = 1; __atomic_fetch_add(&g_active_calls, 1, __ATOMIC_SEQ_CST); void* _psb = g_stack_bottom; if (!g_stack_bottom) g_stack_bottom = (void*)&_psb; '
+        enter_lib = 'g_gc_threaded = 1; ef_lib_init(); __atomic_fetch_add(&g_active_calls, 1, __ATOMIC_SEQ_CST); void* _psb = g_stack_bottom; if (!g_stack_bottom) g_stack_bottom = (void*)&_psb; '
         leave_lib = ' ef_gc_maybe(); g_stack_bottom = _psb; __atomic_fetch_sub(&g_active_calls, 1, __ATOMIC_SEQ_CST); '
         if rtype == "str" {
             sig = "const char* eftu_" + f.name + "(" + cpstr + ")"
             hdr.push(sig + ";")
-            exports.push(sig + ' { ' + enter_lib + 'EVal r = ef_fn_' + f.name + '(' + cargs.join(", ") + '); const char* _rs = ef_str(r).s;' + leave_lib + 'return _rs; }')
+            exports.push(sig + ' { ' + enter_lib + 'EVal r = ef_fn_' + f.name + '(' + cargs.join(", ") + '); g_lib_ret = ef_str(r); const char* _rs = g_lib_ret.s;' + leave_lib + 'return _rs; }')
         } else if rtype == "bool" {
             sig = "bool eftu_" + f.name + "(" + cpstr + ")"
             hdr.push(sig + ";")
@@ -1647,34 +1717,60 @@ fn compile_lib(entry_path: str) {
             jargs.push("(" + str(ji) + " < _al.l->len ? _al.l->items[" + str(ji) + "] : ev_nil())")
             ji += 1
         }
-        json_cases.push('  if (strcmp(fn_name, "' + f.name + '") == 0) { EVal _r = ef_fn_' + f.name + '(' + jargs.join(", ") + '); _jres = ef_json_encode(_r).s; }')
+        json_cases.push('    if (strcmp(fn_name, "' + f.name + '") == 0) { EVal _r = ef_fn_' + f.name + '(' + jargs.join(", ") + '); g_lib_ret = ef_json_encode(_r); _found = 1; }')
     }
+
+    init_code = []
+    init_code.push('static EVal g_lib_ret;')
+    init_code.push('static int g_lib_inited = 0;')
+    init_code.push('static void ef_lib_init(void) {')
+    init_code.push('  if (g_lib_inited) return;')
+    init_code.push('  g_lib_inited = 1;')
+    init_code.push('  g_lib_ret = ev_nil(); ef_gc_add_root(&g_lib_ret);')
+    m_sc = {}
+    for gv in mlocals {
+        m_sc[gv] = true
+        init_code.push('  v_' + gv + ' = ev_nil(); ef_gc_add_root(&v_' + gv + ');')
+    }
+    ctx.cur_scope = m_sc
+    emit_stmts(top_stmts, ctx, init_code)
+    init_code.push('}')
 
     vm_api = [
         'typedef struct EftuVM { EVal globals; } EftuVM;',
-        'EftuVM* eftu_vm_new(void) { g_gc_threaded = 1; EftuVM* vm = (EftuVM*)calloc(1, sizeof(EftuVM)); vm->globals = ev_map(); ef_gc_add_root(&vm->globals); return vm; }',
-        'void eftu_vm_free(EftuVM* vm) { if (vm) free(vm); }',
-        'void eftu_vm_set_int(EftuVM* vm, const char* k, int64_t v) { if (vm) ef_map_set(vm->globals, k, ev_int(v)); }',
-        'void eftu_vm_set_float(EftuVM* vm, const char* k, double v) { if (vm) ef_map_set(vm->globals, k, ev_float(v)); }',
-        'void eftu_vm_set_str(EftuVM* vm, const char* k, const char* v) { if (vm) ef_map_set(vm->globals, k, ev_str(v)); }',
-        'int64_t eftu_vm_get_int(EftuVM* vm, const char* k) { return vm ? ef_int_conv(ef_map_get(vm->globals, k)).i : 0; }',
-        'double eftu_vm_get_float(EftuVM* vm, const char* k) { return vm ? ef_num(ef_map_get(vm->globals, k)) : 0.0; }',
-        'const char* eftu_vm_get_str(EftuVM* vm, const char* k) { return vm ? ef_str(ef_map_get(vm->globals, k)).s : ""; }',
-        'void eftu_vm_register_fn(EftuVM* vm, const char* name, EftuHostFn cb) { (void)vm; ef_host_register(name, cb); }',
+        'EftuVM* eftu_vm_new(void) { g_gc_threaded = 1; ef_lib_init(); EftuVM* vm = (EftuVM*)calloc(1, sizeof(EftuVM)); if (!vm) return NULL; vm->globals = ev_map(); ef_gc_add_root(&vm->globals); return vm; }',
+        'void eftu_vm_free(EftuVM* vm) { if (vm) { ef_gc_remove_root(&vm->globals); free(vm); } }',
+        'void eftu_vm_set_int(EftuVM* vm, const char* k, int64_t v) { if (vm && k) ef_map_set(vm->globals, k, ev_int(v)); }',
+        'void eftu_vm_set_float(EftuVM* vm, const char* k, double v) { if (vm && k) ef_map_set(vm->globals, k, ev_float(v)); }',
+        'void eftu_vm_set_str(EftuVM* vm, const char* k, const char* v) { if (vm && k) ef_map_set(vm->globals, k, ev_str(v)); }',
+        'int64_t eftu_vm_get_int(EftuVM* vm, const char* k) { return (vm && k) ? ef_int_conv(ef_map_get(vm->globals, k)).i : 0; }',
+        'double eftu_vm_get_float(EftuVM* vm, const char* k) { return (vm && k) ? ef_num(ef_map_get(vm->globals, k)) : 0.0; }',
+        'const char* eftu_vm_get_str(EftuVM* vm, const char* k) { if (!vm || !k) return ""; g_lib_ret = ef_str(ef_map_get(vm->globals, k)); return g_lib_ret.s; }',
+        'void eftu_vm_register_fn(EftuVM* vm, const char* name, EftuHostFn cb) { (void)vm; if (name) ef_host_register(name, cb); }',
         'const char* eftu_vm_call_json(EftuVM* vm, const char* fn_name, const char* args_json) {',
-        '  (void)vm; g_gc_threaded = 1; __atomic_fetch_add(&g_active_calls, 1, __ATOMIC_SEQ_CST);',
+        '  (void)vm; if (!fn_name || !fn_name[0]) return "null";',
+        '  g_gc_threaded = 1; ef_lib_init(); __atomic_fetch_add(&g_active_calls, 1, __ATOMIC_SEQ_CST);',
         '  void* _psb = g_stack_bottom; if (!g_stack_bottom) g_stack_bottom = (void*)&_psb;',
-        '  EVal _al = (args_json && args_json[0]) ? ef_json_decode(ev_str(args_json)) : ev_list();',
-        '  if (_al.kind != EK_LIST) { EVal _w = ev_list(); ef_list_push(_w, _al); _al = _w; }',
-        '  const char* _jres = "null";'
+        '  g_lib_ret = ev_lit("null"); int _found = 0;',
+        '  if (g_jmp_top < 63 && setjmp(g_jmp[g_jmp_top++]) == 0) {',
+        '    EVal _al = (args_json && args_json[0]) ? ef_json_decode(ev_str(args_json)) : ev_list();',
+        '    if (_al.kind != EK_LIST) { EVal _w = ev_list(); ef_list_push(_w, _al); _al = _w; }'
     ]
     for jc in json_cases { vm_api.push(jc) }
+    vm_api.push('    g_jmp_top--; (void)_found;')
+    vm_api.push('  } else {')
+    vm_api.push('    EVal _em = ev_map(); ef_map_set(_em, "_error", ev_str(g_err[0] ? g_err : "runtime error")); g_lib_ret = ef_json_encode(_em);')
+    vm_api.push('  }')
+    vm_api.push('  const char* _jres = g_lib_ret.s;')
     vm_api.push('  ef_gc_maybe(); g_stack_bottom = _psb; __atomic_fetch_sub(&g_active_calls, 1, __ATOMIC_SEQ_CST);')
     vm_api.push('  return _jres;')
     vm_api.push('}')
 
     out = []
     out.push(emit_runtime())
+    for gv in mlocals { out.push("static EVal v_" + gv + ";") }
+    out.push("static void ef_lib_init(void);")
+    out.push("")
     for f in fns {
         ps = []
         for pname in f.params { ps.push("EVal v_" + pname) }
@@ -1686,6 +1782,8 @@ fn compile_lib(entry_path: str) {
     for ld in ctx.lam_defs { out.push(ld) }
     out.push("")
     for fl in fn_code { out.push(fl) }
+    for ic in init_code { out.push(ic) }
+    out.push("")
     for ex in exports { out.push(ex) }
     out.push("")
     for va in vm_api { out.push(va) }

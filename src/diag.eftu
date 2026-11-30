@@ -6,6 +6,7 @@ fn format_error(code: str, msg: str, file: str, line_num: int, src: str, help: s
     src_line = ""
     if line_num >= 1 and line_num <= len(lines) {
         src_line = lines[line_num - 1]
+        if src_line.ends_with("\r") { src_line = src_line.slice(0, src_line.len - 1) }
     }
     lstr = str(line_num)
     out = []

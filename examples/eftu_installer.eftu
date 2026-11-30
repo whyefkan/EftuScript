@@ -1,4 +1,4 @@
-# EftuScript 1.1.1 — 5-Step, 7-Language Modern GUI Setup Wizard
+# EftuScript 1.2.0 — 5-Step, 7-Language Modern GUI Setup Wizard
 # 100% EftuScript — 0% third-party dependencies — Single-File Self-Contained Setup.exe!
 
 F_UI   = 0
@@ -18,7 +18,7 @@ fn lang_name(code) {
 fn make_tr(lang) {
     if lang == "tr" {
         return {
-            "title": "EftuScript 1.1.1 Kurulum Sihirbazı",
+            "title": "EftuScript 1.2.0 Kurulum Sihirbazı",
             "step": "Adım ", "of5": " / 5",
             "s1_h": "EftuScript'e Hoş Geldiniz",
             "s1_p1": "EftuScript; sıfır bağımlılıklı, %100 kendi kendini derleyen, hızlı ve",
@@ -33,9 +33,9 @@ fn make_tr(lang) {
             "o1": "eftu CLI derleyicisini kur ve PATH'e ekle",
             "o2": "Masaüstü ve Başlat Menüsü kısayolları oluştur",
             "o3": ".eftu dosyalarına EftuScript ikonu ve Sağ Tık menüsü ekle",
-            "s4_h": "EftuScript 1.1.1 Kuruluyor...",
+            "s4_h": "EftuScript 1.2.0 Kuruluyor...",
             "s5_h": "Kurulum Tamamlandı!",
-            "s5_p": "EftuScript 1.1.1 ve EftuIDE kullanıma hazır.",
+            "s5_p": "EftuScript 1.2.0 ve EftuIDE kullanıma hazır.",
             "un_h": "EftuScript Kaldırıldı",
             "un_p": "Tüm dosyalar, kısayollar ve kayıt defteri girdileri temizlendi.",
             "next": "İleri >", "back": "< Geri", "cancel": "İptal",
@@ -45,7 +45,7 @@ fn make_tr(lang) {
     }
     if lang == "de" {
         return {
-            "title": "EftuScript 1.1.1 Setup-Assistent",
+            "title": "EftuScript 1.2.0 Setup-Assistent",
             "step": "Schritt ", "of5": " / 5",
             "s1_h": "Willkommen bei EftuScript",
             "s1_p1": "EftuScript ist eine schnelle, eigenständige Programmiersprache ohne",
@@ -60,9 +60,9 @@ fn make_tr(lang) {
             "o1": "eftu CLI installieren und zum PATH hinzufügen",
             "o2": "Desktop- & Startmenü-Verknüpfungen erstellen",
             "o3": ".eftu-Dateien mit EftuScript-Symbol & Kontextmenü verknüpfen",
-            "s4_h": "EftuScript 1.1.1 wird installiert...",
+            "s4_h": "EftuScript 1.2.0 wird installiert...",
             "s5_h": "Installation abgeschlossen!",
-            "s5_p": "EftuScript 1.1.1 und EftuIDE sind einsatzbereit.",
+            "s5_p": "EftuScript 1.2.0 und EftuIDE sind einsatzbereit.",
             "un_h": "EftuScript wurde deinstalliert",
             "un_p": "Alle Dateien und Verknüpfungen wurden sauber entfernt.",
             "next": "Weiter >", "back": "< Zurück", "cancel": "Abbrechen",
@@ -72,7 +72,7 @@ fn make_tr(lang) {
     }
     if lang == "fr" {
         return {
-            "title": "Assistant d'installation EftuScript 1.1.1",
+            "title": "Assistant d'installation EftuScript 1.2.0",
             "step": "Étape ", "of5": " / 5",
             "s1_h": "Bienvenue dans EftuScript",
             "s1_p1": "EftuScript est un langage rapide, autonome et sans dépendances,",
@@ -87,9 +87,9 @@ fn make_tr(lang) {
             "o1": "Installer eftu CLI et ajouter au PATH",
             "o2": "Créer les raccourcis Bureau et Menu Démarrer",
             "o3": "Associer les fichiers .eftu avec l'icône EftuScript",
-            "s4_h": "Installation d'EftuScript 1.1.1...",
+            "s4_h": "Installation d'EftuScript 1.2.0...",
             "s5_h": "Installation terminée !",
-            "s5_p": "EftuScript 1.1.1 et EftuIDE sont prêts.",
+            "s5_p": "EftuScript 1.2.0 et EftuIDE sont prêts.",
             "un_h": "EftuScript désinstallé",
             "un_p": "Tous les fichiers et raccourcis ont été supprimés.",
             "next": "Suivant >", "back": "< Retour", "cancel": "Annuler",
@@ -99,7 +99,7 @@ fn make_tr(lang) {
     }
     if lang == "es" {
         return {
-            "title": "Asistente de instalación EftuScript 1.1.1",
+            "title": "Asistente de instalación EftuScript 1.2.0",
             "step": "Paso ", "of5": " / 5",
             "s1_h": "Bienvenido a EftuScript",
             "s1_p1": "EftuScript es un lenguaje rápido, autónomo y sin dependencias,",
@@ -114,9 +114,9 @@ fn make_tr(lang) {
             "o1": "Instalar eftu CLI y añadir al PATH",
             "o2": "Crear accesos directos en Escritorio y Menú Inicio",
             "o3": "Asociar archivos .eftu con el icono de EftuScript",
-            "s4_h": "Instalando EftuScript 1.1.1...",
+            "s4_h": "Instalando EftuScript 1.2.0...",
             "s5_h": "¡Instalación completada!",
-            "s5_p": "EftuScript 1.1.1 y EftuIDE están listos.",
+            "s5_p": "EftuScript 1.2.0 y EftuIDE están listos.",
             "un_h": "EftuScript desinstalado",
             "un_p": "Todos los archivos y accesos directos fueron eliminados.",
             "next": "Siguiente >", "back": "< Atrás", "cancel": "Cancelar",
@@ -126,7 +126,7 @@ fn make_tr(lang) {
     }
     if lang == "ru" {
         return {
-            "title": "Мастер установки EftuScript 1.1.1",
+            "title": "Мастер установки EftuScript 1.2.0",
             "step": "Шаг ", "of5": " / 5",
             "s1_h": "Добро пожаловать в EftuScript",
             "s1_p1": "EftuScript — быстрый автономный язык программирования без",
@@ -141,9 +141,9 @@ fn make_tr(lang) {
             "o1": "Установить eftu CLI и добавить в PATH",
             "o2": "Создать ярлыки на Рабочем столе и в меню Пуск",
             "o3": "Связать файлы .eftu со значком EftuScript",
-            "s4_h": "Установка EftuScript 1.1.1...",
+            "s4_h": "Установка EftuScript 1.2.0...",
             "s5_h": "Установка завершена!",
-            "s5_p": "EftuScript 1.1.1 и EftuIDE готовы к работе.",
+            "s5_p": "EftuScript 1.2.0 и EftuIDE готовы к работе.",
             "un_h": "EftuScript удалён",
             "un_p": "Все файлы и ярлыки успешно удалены.",
             "next": "Далее >", "back": "< Назад", "cancel": "Отмена",
@@ -153,7 +153,7 @@ fn make_tr(lang) {
     }
     if lang == "pt" {
         return {
-            "title": "Assistente de Instalação EftuScript 1.1.1",
+            "title": "Assistente de Instalação EftuScript 1.2.0",
             "step": "Passo ", "of5": " / 5",
             "s1_h": "Bem-vindo ao EftuScript",
             "s1_p1": "EftuScript é uma linguagem rápida, autônoma e sem dependências,",
@@ -168,9 +168,9 @@ fn make_tr(lang) {
             "o1": "Instalar eftu CLI e adicionar ao PATH",
             "o2": "Criar atalhos na Área de Trabalho e Menu Iniciar",
             "o3": "Associar arquivos .eftu com o ícone do EftuScript",
-            "s4_h": "Instalando EftuScript 1.1.1...",
+            "s4_h": "Instalando EftuScript 1.2.0...",
             "s5_h": "Instalação Concluída!",
-            "s5_p": "EftuScript 1.1.1 e EftuIDE estão prontos.",
+            "s5_p": "EftuScript 1.2.0 e EftuIDE estão prontos.",
             "un_h": "EftuScript desinstalado",
             "un_p": "Todos os arquivos e atalhos foram removidos.",
             "next": "Avançar >", "back": "< Voltar", "cancel": "Cancelar",
@@ -179,7 +179,7 @@ fn make_tr(lang) {
         }
     }
     return {
-        "title": "EftuScript 1.1.1 Setup Wizard",
+        "title": "EftuScript 1.2.0 Setup Wizard",
         "step": "Step ", "of5": " / 5",
         "s1_h": "Welcome to EftuScript",
         "s1_p1": "EftuScript is a fast, zero-dependency, 100% self-hosted programming",
@@ -194,9 +194,9 @@ fn make_tr(lang) {
         "o1": "Install eftu CLI & add to User PATH",
         "o2": "Create Desktop & Start Menu shortcuts",
         "o3": "Associate .eftu files with EftuScript icon & Right-Click menu",
-        "s4_h": "Installing EftuScript 1.1.1...",
+        "s4_h": "Installing EftuScript 1.2.0...",
         "s5_h": "Installation Complete!",
-        "s5_p": "EftuScript 1.1.1 & EftuIDE are ready to use.",
+        "s5_p": "EftuScript 1.2.0 & EftuIDE are ready to use.",
         "un_h": "EftuScript Uninstalled",
         "un_p": "All files, shortcuts and registry entries were removed cleanly.",
         "next": "Next >", "back": "< Back", "cancel": "Cancel",
@@ -273,7 +273,7 @@ fn main() {
 
     win = -1
     if shot_path == "" {
-        win = gui.window("EftuScript 1.1.1 Setup", W, H)
+        win = gui.window("EftuScript 1.2.0 Setup", W, H)
         if win < 0 { print("Cannot open installer window."); return 1 }
     }
 
@@ -448,7 +448,7 @@ fn main() {
             gui.draw_text(c, 28, 138, tr.s2_h, 0xFFFFFF, 15, F_BOLD)
             gui.rect(c, 28, 166, W - 56, 146, 0x181818)
             draw_box(c, 28, 166, W - 56, 146, 0x3E3E42)
-            gui.draw_text(c, 40, 178, "EftuScript Apache-2.0 + Brand Rights (v1.1.1)", 0xFFFFFF, 12, F_BOLD)
+            gui.draw_text(c, 40, 178, "EftuScript Apache-2.0 + Brand Rights (v1.2.0)", 0xFFFFFF, 12, F_BOLD)
             gui.draw_text(c, 40, 200, "Copyright (c) 2026 Efkan. All Rights Reserved.", 0xCCCCCC, 12, F_UI)
             gui.draw_text(c, 40, 224, "1. You may freely use EftuScript and EftuIDE to write, compile,", 0x9A9A9A, 11, F_UI)
             gui.draw_text(c, 40, 242, "   and distribute your own applications.", 0x9A9A9A, 11, F_UI)

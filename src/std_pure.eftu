@@ -68,9 +68,16 @@ fn std_query_encode(m) -> str {
 
 fn std_toml_val(raw: str) {
     v = raw.trim()
-    if (v.starts_with('"') and v.ends_with('"')) or (v.starts_with("'") and v.ends_with("'")) {
-        return v.slice(1, v.len - 1)
+    if v.len >= 2 and v.starts_with('"') {
+        q = v.slice(1, v.len).index_of('"')
+        if q >= 0 { return v.slice(1, 1 + q) }
     }
+    if v.len >= 2 and v.starts_with("'") {
+        q = v.slice(1, v.len).index_of("'")
+        if q >= 0 { return v.slice(1, 1 + q) }
+    }
+    hc = v.index_of("#")
+    if hc >= 0 { v = v.slice(0, hc).trim() }
     if v == "true" { return true }
     if v == "false" { return false }
     if re.match("^-?[0-9]+\\.[0-9]+$", v) { return float(v) }
@@ -129,6 +136,8 @@ fn std_valid_ip(s: str) -> bool {
     parts = s.split(".")
     if len(parts) != 4 { return false }
     for p in parts {
+        if p.len == 0 or p.len > 3 { return false }
+        if p.len > 1 and p.starts_with("0") { return false }
         if not re.match("^[0-9]+$", p) { return false }
         n = int(p)
         if n < 0 or n > 255 { return false }
@@ -217,6 +226,7 @@ fn std_diff_changed(old_s: str, new_s: str) -> bool {
 
 fn std_table_render(headers, rows) -> str {
     ncols = len(headers)
+    if ncols == 0 { return "" }
     widths = []
     c = 0
     while c < ncols {
@@ -254,8 +264,11 @@ fn std_table_render(headers, rows) -> str {
 }
 
 fn std_router_match(pattern: str, req_path: str) {
+    clean_req = req_path
+    qi = clean_req.index_of("?")
+    if qi >= 0 { clean_req = clean_req.slice(0, qi) }
     pp = pattern.split("/")
-    rp = req_path.split("/")
+    rp = clean_req.split("/")
     if len(pp) != len(rp) { return {"ok": false, "params": {}} }
     params = {}
     i = 0
@@ -470,6 +483,7 @@ fn std_ui_slider(c: int, ev, x: int, y: int, w: int, val: int, min_v: int, max_v
     cur = val
     if cur < min_v { cur = min_v }
     if cur > max_v { cur = max_v }
+    if w <= 0 { return cur }
     mx = ev.get("mx", -1)
     my = ev.get("my", -1)
     if ev.get("down", false) and mx >= x - 8 and mx <= x + w + 8 and my >= y - 10 and my <= y + 22 {
@@ -542,7 +556,9 @@ fn std_pure_source() -> str {
     L.push('}')
     L.push('fn std_toml_val(raw: str) {')
     L.push('  v = raw.trim()')
-    L.push('  if (v.starts_with("\\"") and v.ends_with("\\"")) or (v.starts_with("\'") and v.ends_with("\'")) { return v.slice(1, v.len - 1) }')
+    L.push('  if v.len >= 2 and v.starts_with("\\"") { q = v.slice(1, v.len).index_of("\\""); if q >= 0 { return v.slice(1, 1 + q) } }')
+    L.push('  if v.len >= 2 and v.starts_with("\'") { q = v.slice(1, v.len).index_of("\'"); if q >= 0 { return v.slice(1, 1 + q) } }')
+    L.push('  hc = v.index_of("#"); if hc >= 0 { v = v.slice(0, hc).trim() }')
     L.push('  if v == "true" { return true }')
     L.push('  if v == "false" { return false }')
     L.push('  if re.match("^-?[0-9]+\\\\.[0-9]+$", v) { return float(v) }')
@@ -579,7 +595,7 @@ fn std_pure_source() -> str {
     L.push('fn std_valid_ip(s: str) -> bool {')
     L.push('  parts = s.split(".")')
     L.push('  if len(parts) != 4 { return false }')
-    L.push('  for p in parts { if not re.match("^[0-9]+$", p) { return false }; n = int(p); if n < 0 or n > 255 { return false } }')
+    L.push('  for p in parts { if p.len == 0 or p.len > 3 { return false }; if p.len > 1 and p.starts_with("0") { return false }; if not re.match("^[0-9]+$", p) { return false }; n = int(p); if n < 0 or n > 255 { return false } }')
     L.push('  return true')
     L.push('}')
     L.push('fn std_args_parse(argv) {')
@@ -609,7 +625,7 @@ fn std_pure_source() -> str {
     L.push('}')
     L.push('fn std_diff_changed(old_s: str, new_s: str) -> bool { return old_s != new_s }')
     L.push('fn std_table_render(headers, rows) -> str {')
-    L.push('  ncols = len(headers); widths = []; c = 0')
+    L.push('  ncols = len(headers); if ncols == 0 { return "" }; widths = []; c = 0')
     L.push('  while c < ncols { w = str(headers[c]).len; for r in rows { if c < len(r) { cl = str(r[c]).len; if cl > w { w = cl } } }; widths.push(w); c += 1 }')
     L.push('  sep = "+"; hdr = "|"; c = 0')
     L.push('  while c < ncols { sep += "-" * (widths[c] + 2) + "+"; hdr += " " + fmt.pad_right(str(headers[c]), widths[c]) + " |"; c += 1 }')
@@ -618,7 +634,8 @@ fn std_pure_source() -> str {
     L.push('  out.push(sep); return out.join("\\n")')
     L.push('}')
     L.push('fn std_router_match(pattern: str, req_path: str) {')
-    L.push('  pp = pattern.split("/"); rp = req_path.split("/")')
+    L.push('  clean_req = req_path; qi = clean_req.index_of("?"); if qi >= 0 { clean_req = clean_req.slice(0, qi) }')
+    L.push('  pp = pattern.split("/"); rp = clean_req.split("/")')
     L.push('  if len(pp) != len(rp) { return {"ok": false, "params": {}} }')
     L.push('  params = {}; i = 0; n = len(pp)')
     L.push('  while i < n { seg = pp[i]; if seg.starts_with(":") { params[seg.slice(1, seg.len)] = rp[i] } else if seg != rp[i] { return {"ok": false, "params": {}} }; i += 1 }')
@@ -673,7 +690,7 @@ fn std_pure_source() -> str {
     L.push('  gui.text(c, x + 30, y + 4, label, th.text, 2); return out')
     L.push('}')
     L.push('fn std_ui_slider(c: int, ev, x: int, y: int, w: int, val: int, min_v: int, max_v: int, th) -> int {')
-    L.push('  cur = val; if cur < min_v { cur = min_v }; if cur > max_v { cur = max_v }')
+    L.push('  cur = val; if cur < min_v { cur = min_v }; if cur > max_v { cur = max_v }; if w <= 0 { return cur }')
     L.push('  mx = ev.get("mx", -1); my = ev.get("my", -1)')
     L.push('  if ev.get("down", false) and mx >= x - 8 and mx <= x + w + 8 and my >= y - 10 and my <= y + 22 { rel = mx - x; if rel < 0 { rel = 0 }; if rel > w { rel = w }; span = max_v - min_v; if span > 0 { cur = min_v + (rel * span) // w } }')
     L.push('  span = max_v - min_v; fill_w = span > 0 ? ((cur - min_v) * w) // span : 0')
