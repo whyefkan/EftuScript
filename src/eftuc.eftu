@@ -7,8 +7,8 @@ import "bytecode.eftu"
 import "elf64.eftu"
 import "diag.eftu"
 
-const VERSION = "EftuScript 1.2.0"
-const CURRENT_TAG = "v1.2.0"
+const VERSION = "EftuScript 1.3.0"
+const CURRENT_TAG = "v1.3.0"
 const OFFICIAL_REPO = "whyefkan/EftuScript"
 
 fn infer_expr_type(e, env_types) -> str {
@@ -323,6 +323,8 @@ if mode == "--help" or mode == "-h" {
     print("  eftu build --aot <file.eftu> <output>      Compile maximum-speed AOT binary (http.serve/threads)")
     print("  eftu build --lib <file.eftu> <out.so>      Build C/C++/Engine library + Lua-style EftuVM .h")
     print("  eftu build --installer <file.eftu> <Name>  Generate branded GUI EftuScript Installer (<Name>-Setup)")
+    print("  eftu build --android <file.eftu> <Name>    Build zero-Java Android NativeActivity project / APK")
+    print("  eftu build --android-aab <file.eftu> <Nm>  Build Google Play Android App Bundle (.aab) project")
     print("  eftu package <file.eftu> <app_name> [dir]  Package standalone app + native OS installer (0% GCC!)")
     print("  eftu doctor                                Check system capabilities & zero-dep status")
     print("  eftu test <file.eftu>                      Run test file (Zero-GCC instant)")
@@ -690,6 +692,128 @@ if mode == "test" {
 }
 
 if mode == "build" {
+    if len(args) >= 4 and (args[1] == "--android" or args[1] == "--android-aab") {
+        is_aab = args[1] == "--android-aab"
+        src_path = args[2]
+        app_name = args[3]
+        if not re.match("^[A-Za-z0-9._-]+$", app_name) or app_name == "." or app_name == ".." {
+            print(cli.color("error[E000]", "red") + ": invalid app_name '" + app_name + "' (use letters, digits, '.', '_', '-')")
+            sys.exit(1)
+        }
+        pkg_slug = app_name.lower().replace("-", "_").replace(".", "_")
+        pkg_id = "com.eftuscript." + pkg_slug
+        out_dir = "dist/" + app_name + "-Android"
+        fs.mkdir("dist")
+        fs.mkdir(out_dir)
+        fs.mkdir(out_dir + "/jni")
+        src = ""
+        c_code = ""
+        try {
+            src = fs.read(src_path)
+            c_code = compile_file(src_path)
+        } catch err {
+            report_error("E010", err, src_path, src)
+            sys.exit(1)
+        }
+        # Rename main() -> eftu_android_entry() and append zero-Java ANativeActivity_onCreate entry point
+        and_c = c_code.replace("int main(int argc, char** argv)", "static int eftu_android_entry(int argc, char** argv)")
+        and_glue = [
+            '',
+            '/* === EftuScript Zero-Java Android NativeActivity Glue === */',
+            '#ifdef __ANDROID__',
+            'static void* ef_and_thread(void* arg) { (void)arg; char* av[2] = {(char*)"eftu", NULL}; eftu_android_entry(1, av); return NULL; }',
+            'static void ef_on_win_created(ANativeActivity* a, ANativeWindow* w) { (void)a; g_and_win = w; g_and_w = ANativeWindow_getWidth(w); g_and_h = ANativeWindow_getHeight(w); }',
+            'static void ef_on_win_destroyed(ANativeActivity* a, ANativeWindow* w) { (void)a; (void)w; g_and_win = NULL; }',
+            'static void ef_on_inq_created(ANativeActivity* a, AInputQueue* q) { (void)a; g_and_inq = q; }',
+            'static void ef_on_inq_destroyed(ANativeActivity* a, AInputQueue* q) { (void)a; (void)q; g_and_inq = NULL; }',
+            'static void ef_on_destroy(ANativeActivity* a) { (void)a; g_and_alive = 0; }',
+            'void ANativeActivity_onCreate(ANativeActivity* act, void* saved, size_t sz) {',
+            '  (void)saved; (void)sz; g_and_act = act; g_and_alive = 1;',
+            '  act->callbacks->onNativeWindowCreated = ef_on_win_created;',
+            '  act->callbacks->onNativeWindowDestroyed = ef_on_win_destroyed;',
+            '  act->callbacks->onInputQueueCreated = ef_on_inq_created;',
+            '  act->callbacks->onInputQueueDestroyed = ef_on_inq_destroyed;',
+            '  act->callbacks->onDestroy = ef_on_destroy;',
+            '  pthread_t th; pthread_create(&th, NULL, ef_and_thread, NULL); pthread_detach(th);',
+            '}',
+            '#endif'
+        ]
+        fs.write(out_dir + "/jni/libeftuapp.c", and_c + and_glue.join("\n") + "\n")
+        manifest = [
+            '<?xml version="1.0" encoding="utf-8"?>',
+            '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="' + pkg_id + '" android:versionCode="1" android:versionName="1.0">',
+            '  <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />',
+            '  <uses-permission android:name="android.permission.VIBRATE" />',
+            '  <uses-permission android:name="android.permission.INTERNET" />',
+            '  <application android:label="' + app_name + '" android:hasCode="false">',
+            '    <activity android:name="android.app.NativeActivity" android:exported="true" android:configChanges="orientation|keyboardHidden|screenSize">',
+            '      <meta-data android:name="android.app.lib_name" android:value="eftuapp" />',
+            '      <intent-filter>',
+            '        <action android:name="android.intent.action.MAIN" />',
+            '        <category android:name="android.intent.category.LAUNCHER" />',
+            '      </intent-filter>',
+            '    </activity>',
+            '  </application>',
+            '</manifest>'
+        ]
+        fs.write(out_dir + "/AndroidManifest.xml", manifest.join("\n") + "\n")
+        apk_sh = [
+            '#!/usr/bin/env bash',
+            'set -euo pipefail',
+            'NDK="${ANDROID_NDK_HOME:-}"',
+            'SDK="${ANDROID_HOME:-}"',
+            'if [ -z "$NDK" ] || [ -z "$SDK" ]; then echo "Set ANDROID_NDK_HOME and ANDROID_HOME first!"; exit 1; fi',
+            'CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"',
+            'BT=$(ls -d "$SDK"/build-tools/* | tail -n 1)',
+            'PLAT=$(ls -d "$SDK"/platforms/android-* | tail -n 1)',
+            'mkdir -p build/lib/arm64-v8a',
+            '"$CC" -O3 -shared -fPIC -w jni/libeftuapp.c -landroid -llog -lm -o build/lib/arm64-v8a/libeftuapp.so',
+            '"$BT/aapt2" link --manifest AndroidManifest.xml -I "$PLAT/android.jar" -o build/unsigned.apk',
+            '(cd build && zip -qr unsigned.apk lib/arm64-v8a/libeftuapp.so)',
+            '"$BT/zipalign" -f 4 build/unsigned.apk build/aligned.apk',
+            'if [ ! -f debug.keystore ]; then keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=EftuScript,O=EftuScript,C=TR"; fi',
+            '"$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --out "' + app_name + '.apk" build/aligned.apk',
+            'echo "✓ Built signed Android APK: ' + app_name + '.apk"'
+        ]
+        fs.write(out_dir + "/build_apk.sh", apk_sh.join("\n") + "\n")
+        fs.chmod_exec(out_dir + "/build_apk.sh")
+        aab_sh = [
+            '#!/usr/bin/env bash',
+            'set -euo pipefail',
+            'bash ./build_apk.sh',
+            'SDK="${ANDROID_HOME:-}"; BT=$(ls -d "$SDK"/build-tools/* | tail -n 1); PLAT=$(ls -d "$SDK"/platforms/android-* | tail -n 1)',
+            '"$BT/aapt2" link --proto-format --manifest AndroidManifest.xml -I "$PLAT/android.jar" -o build/base_proto.apk',
+            'mkdir -p build/aab_base/manifest build/aab_base/lib/arm64-v8a',
+            'unzip -qo build/base_proto.apk AndroidManifest.xml -d build/aab_base/manifest',
+            'cp build/lib/arm64-v8a/libeftuapp.so build/aab_base/lib/arm64-v8a/',
+            '(cd build/aab_base && zip -qr ../base.zip manifest lib)',
+            'bundletool build-bundle --modules=build/base.zip --output="' + app_name + '.aab"',
+            'echo "✓ Built Google Play Android App Bundle: ' + app_name + '.aab"'
+        ]
+        fs.write(out_dir + "/build_aab.sh", aab_sh.join("\n") + "\n")
+        fs.chmod_exec(out_dir + "/build_aab.sh")
+        ndk = env.get("ANDROID_NDK_HOME", "")
+        sdk = env.get("ANDROID_HOME", "")
+        if ndk != "" and sdk != "" {
+            sh_cmd = is_aab ? "./build_aab.sh" : "./build_apk.sh"
+            br = sys.exec("cd \"" + out_dir + "\" && " + sh_cmd)
+            if br.ok {
+                ext = is_aab ? ".aab" : ".apk"
+                print(cli.color("✓ Built Android package: ", "green") + out_dir + "/" + app_name + ext)
+                sys.exit(0)
+            }
+        }
+        print(cli.color("✓ Generated Zero-Java Android NativeActivity Project: ", "green") + out_dir + "/")
+        print("  Package ID: " + pkg_id + " (0% Java / 0% Flutter — Pure C99 + EftuScript GUI)")
+        print("  Files:      AndroidManifest.xml, jni/libeftuapp.c, build_apk.sh, build_aab.sh")
+        if is_aab {
+            print("  Next step:  ANDROID_NDK_HOME=... ANDROID_HOME=... bash " + out_dir + "/build_aab.sh")
+        } else {
+            print("  Next step:  ANDROID_NDK_HOME=... ANDROID_HOME=... bash " + out_dir + "/build_apk.sh")
+        }
+        sys.exit(0)
+    }
+
     if len(args) >= 4 and args[1] == "--installer" {
         src_path = args[2]
         app_name = args[3]

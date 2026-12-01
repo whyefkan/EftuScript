@@ -1,0 +1,27 @@
+# EftuScript Mobile / Android NativeActivity & Responsive Phone UI Test (VM + AOT)
+
+# 1. Mobile module APIs work safely on Desktop & Mobile Preview
+assert(typeof(mobile.is_mobile()) == "bool", "mobile.is_mobile returns bool")
+sz = mobile.screen_size()
+assert(sz.w >= 160 and sz.h >= 160 and sz.dpi > 0, "mobile.screen_size valid")
+ori = mobile.orientation()
+assert(ori == "portrait" or ori == "landscape", "mobile.orientation valid")
+assert(typeof(mobile.vibrate(50)) == "bool", "mobile.vibrate safe")
+assert(typeof(mobile.show_keyboard(true)) == "bool", "mobile.show_keyboard safe")
+assert(typeof(mobile.show_keyboard(false)) == "bool", "mobile.hide_keyboard safe")
+
+# 2. Render a 360x640 responsive mobile app UI using EftuScript's own gui + ui modules
+c = gui.canvas(sz.w, sz.h)
+th = ui.theme("dark")
+gui.clear(c, th.bg)
+ui.navbar(c, sz.w, "EftuMobile", "1.2", th)
+ui.panel(c, 16, 64, sz.w - 32, 160, "Welcome", th)
+ui.label(c, 32, 116, "0% Java / 0% Flutter", 1, th)
+ev = {"mx": -1, "my": -1, "down": false, "clicked": false, "ch": ""}
+clicked = ui.button(c, ev, 32, 160, sz.w - 64, 42, "Start", th)
+assert(clicked == false, "mobile button idle")
+assert(gui.get_pixel(c, 40, 175) != th.bg, "mobile button rendered on phone canvas")
+assert(gui.free(c) == true, "mobile canvas freed")
+assert(gui.mem_stats().bytes == 0, "zero leaked bytes")
+
+print("MOBILE & ANDROID SUITE PASSED!")

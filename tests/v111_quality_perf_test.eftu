@@ -213,4 +213,35 @@ assert(for_err, "for-in on non-list throws cleanly (no SIGSEGV)")
 interp_v = "EftuEngine"
 assert("Hello {interp_v} #{12}!" == "Hello EftuEngine #12!", "fast ev_lit string interpolation")
 
+# 20. Tur #14 — Base64 LUT + malformed padding guard + fast memchr split + .env quote strip
+assert(base64.decode(base64.encode("EftuScript 1.2.0!")) == "EftuScript 1.2.0!", "b64 LUT roundtrip")
+assert(len(base64.decode("AA=A")) == 1, "b64 malformed padding no bogus trailing byte")
+sp_fast = "a,b,c,,d,".split(",")
+assert(len(sp_fast) == 6 and sp_fast[0] == "a" and sp_fast[3] == "" and sp_fast[5] == "", "memchr single-char split exact")
+env_p = "/tmp/tur14_env_test.env"
+fs.write(env_p, "KEY1=\"hello world\"\nKEY2='single'\nPLAIN=42\n")
+em = fs.read_env(env_p)
+assert(em["KEY1"] == "hello world" and em["KEY2"] == "single" and em["PLAIN"] == "42", "fs.read_env strips outer quotes")
+fs.remove(env_p)
+
+# 21. Tur #15 — str.slice negative-end UB guard + memchr index_of + zero-malloc SHA-256/HMAC
+assert("hello".slice(0, -999) == "" and "hello".slice(-999, -500) == "" and "hello".slice(999, 2000) == "", "str.slice extreme bounds safe")
+assert("abcdef".index_of("d") == 3 and "abcdef".index_of("z") == -1, "memchr single-char index_of")
+# FIPS 180-4 SHA-256 test vector ("abc" + >192-byte heap path)
+assert(crypto.sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256 stack fast-path exact")
+long_s = "a" * 300
+assert(len(crypto.sha256(long_s)) == 64 and len(crypto.hmac_sha256("key", long_s)) == 64, "sha256/hmac heap path exact")
+
+# 22. Tur #16 — GUI DoS / Overflow Clipping Guards (huge circle/line/grad_rect/round_rect)
+gc_c = gui.canvas(64, 64)
+gui.clear(gc_c, 0x000000)
+# Huge offscreen/oversized shapes must finish in <1ms without freezing or int-overflowing!
+gui.circle(gc_c, 32, 32, 100000, 0x112233)
+assert(gui.get_pixel(gc_c, 32, 32) == 0x112233, "huge radius circle clipped cleanly")
+gui.line(gc_c, -10000000, -10000000, 10000000, 10000000, 0xFF0000)
+gui.grad_rect(gc_c, -50000, -50000, 100000, 100000, 20, 0x4F46E5, 0x7C3AED)
+gui.round_rect(gc_c, -50000, -50000, 100000, 100000, 20, 0x22C55E)
+assert(gui.get_pixel(gc_c, 10, 10) == 0x22C55E, "huge round_rect/grad_rect clipped cleanly")
+assert(gui.free(gc_c) == true, "gui DoS canvas freed")
+
 print("v1.1.1 QUALITY, SAFETY & PERF SUITE PASSED!")

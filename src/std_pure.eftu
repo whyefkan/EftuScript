@@ -452,13 +452,12 @@ fn std_ui_button(c: int, ev, x: int, y: int, w: int, h: int, label: str, th) -> 
     col = th.accent
     if hov and ev.get("down", false) { col = th.accent_active }
     else if hov { col = th.accent_hover }
-    gui.rect_alpha(c, x + 2, y + 3, w, h, 0x000000, 60)
-    gui.round_rect(c, x, y, w, h, 8, col)
-    tw = len(label) * 12
+    gui.round_rect(c, x, y, w, h, 10, col)
+    tw = gui.text_w(label, 13, 2)
     tx = x + (w - tw) // 2
     ty = y + (h - 14) // 2
     if tx < x + 6 { tx = x + 6 }
-    gui.text(c, tx, ty, label, th.btn_text, 2)
+    gui.draw_text(c, tx, ty, label, th.btn_text, 13, 2)
     return clk
 }
 
@@ -679,8 +678,8 @@ fn std_pure_source() -> str {
     L.push('fn std_ui_button(c: int, ev, x: int, y: int, w: int, h: int, label: str, th) -> bool {')
     L.push('  mx = ev.get("mx", -1); my = ev.get("my", -1); hov = mx >= x and mx < x + w and my >= y and my < y + h; clk = hov and ev.get("clicked", false)')
     L.push('  col = th.accent; if hov and ev.get("down", false) { col = th.accent_active } else if hov { col = th.accent_hover }')
-    L.push('  gui.rect_alpha(c, x + 2, y + 3, w, h, 0x000000, 60); gui.round_rect(c, x, y, w, h, 8, col)')
-    L.push('  tx = x + (w - len(label) * 12) // 2; ty = y + (h - 14) // 2; if tx < x + 6 { tx = x + 6 }; gui.text(c, tx, ty, label, th.btn_text, 2); return clk')
+    L.push('  gui.round_rect(c, x, y, w, h, 10, col)')
+    L.push('  tx = x + (w - gui.text_w(label, 13, 2)) // 2; ty = y + (h - 14) // 2; if tx < x + 6 { tx = x + 6 }; gui.draw_text(c, tx, ty, label, th.btn_text, 13, 2); return clk')
     L.push('}')
     L.push('fn std_ui_checkbox(c: int, ev, x: int, y: int, label: str, checked: bool, th) -> bool {')
     L.push('  mx = ev.get("mx", -1); my = ev.get("my", -1); hov = mx >= x and mx < x + 28 + len(label) * 12 and my >= y and my < y + 24')

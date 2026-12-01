@@ -642,6 +642,7 @@ fn vm_call_gui(m: str, eargs: list, env, st) {
     if m == "get_pixel" { return gui.get_pixel(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st)) }
     if m == "rect" { return gui.rect(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st)) }
     if m == "round_rect" { return gui.round_rect(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st)) }
+    if m == "grad_rect" { return gui.grad_rect(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st), vm_eval_expr(eargs[6], env, st), vm_eval_expr(eargs[7], env, st)) }
     if m == "circle" { return gui.circle(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st)) }
     if m == "line" { return gui.line(vm_eval_expr(eargs[0], env, st), vm_eval_expr(eargs[1], env, st), vm_eval_expr(eargs[2], env, st), vm_eval_expr(eargs[3], env, st), vm_eval_expr(eargs[4], env, st), vm_eval_expr(eargs[5], env, st)) }
     if m == "text" {
@@ -1018,6 +1019,14 @@ fn vm_eval_member_call(e, env, st) {
             if mod == "audio" {
                 if m == "beep" { return audio.beep(vm_eval_expr(e.args[0], env, st), vm_eval_expr(e.args[1], env, st)) }
                 if m == "play" { return audio.play(vm_eval_expr(e.args[0], env, st)) }
+            }
+            if mod == "mobile" {
+                if m == "is_mobile" { return mobile.is_mobile() }
+                if m == "screen_size" { return mobile.screen_size() }
+                if m == "orientation" { return mobile.orientation() }
+                if m == "vibrate" { return mobile.vibrate(vm_eval_expr(e.args[0], env, st)) }
+                if m == "show_keyboard" { return mobile.show_keyboard(vm_eval_expr(e.args[0], env, st)) }
+                if m == "preview" { return mobile.preview(vm_eval_expr(e.args[0], env, st)) }
             }
         }
 

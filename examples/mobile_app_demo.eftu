@@ -1,0 +1,136 @@
+# EftuScript Modern Mobile App — 100% Native GUI (0% Java / 0% Flutter / 0% React Native)
+# Live Preview in EftuIDE (~6 ms) & 1-Click Android APK: eftu build --android examples/mobile_app_demo.eftu EftuPay
+
+sz = mobile.screen_size()
+W = sz.w
+H = sz.h
+c = gui.canvas(W, H)
+
+fn draw_card(c, x, y, w, h, r, bg, brd) {
+    gui.round_rect(c, x - 1, y - 1, w + 2, h + 2, r + 1, brd)
+    gui.round_rect(c, x, y, w, h, r, bg)
+}
+
+fn draw_pill_btn(c, x, y, w, h, lbl, c1, c2, fg, brd) {
+    if brd >= 0 { gui.round_rect(c, x - 1, y - 1, w + 2, h + 2, 13, brd) }
+    gui.grad_rect(c, x, y, w, h, 12, c1, c2)
+    tw = gui.text_w(lbl, 13, 2)
+    gui.draw_text(c, x + (w - tw) // 2, y + (h - 14) // 2, lbl, fg, 13, 2)
+}
+
+fn render_app(c, W, H, tab, instant_on, ev) {
+    # Deep modern obsidian background
+    gui.clear(c, 0x090D16)
+
+    # 1. iOS/Android Status Bar
+    gui.draw_text(c, 16, 6, "09:41", 0xE2E8F0, 11, 2)
+    # Signal bars + Battery pill
+    gui.rect(c, W - 52, 12, 2, 4, 0xCBD5E1)
+    gui.rect(c, W - 48, 10, 2, 6, 0xCBD5E1)
+    gui.rect(c, W - 44, 8, 2, 8, 0xCBD5E1)
+    gui.round_rect(c, W - 36, 8, 20, 9, 3, 0x334155)
+    gui.round_rect(c, W - 34, 10, 14, 5, 2, 0x22C55E)
+
+    # 2. Greeting Header + Circular Gradient Avatar
+    gui.draw_text(c, 16, 28, "Good Evening,", 0x94A3B8, 11, 0)
+    gui.draw_text(c, 16, 43, "Efkan", 0xF8FAFC, 17, 2)
+    gui.grad_rect(c, W - 46, 30, 30, 30, 15, 0x6366F1, 0xA855F7)
+    gui.draw_text(c, W - 35, 38, "E", 0xFFFFFF, 13, 2)
+
+    # 3. Diagonal Gradient Hero Card (Indigo -> Violet)
+    cw = W - 28
+    gui.grad_rect(c, 14, 72, cw, 108, 16, 0x4F46E5, 0x7C3AED)
+    gui.draw_text(c, 28, 86, "TOTAL BALANCE", 0xC7D2FE, 10, 2)
+    # Emerald growth badge
+    gui.round_rect(c, W - 78, 82, 52, 19, 9, 0x065F46)
+    gui.draw_text(c, W - 70, 86, "+14.2%", 0x34D399, 10, 2)
+    # Crisp Large TrueType Balance
+    gui.draw_text(c, 28, 106, "$12,480.00", 0xFFFFFF, 22, 2)
+    # Subtle glass footer inside hero card
+    gui.rect_alpha(c, 28, 142, cw - 28, 1, 0xFFFFFF, 45)
+    gui.draw_text(c, 28, 152, "EftuPay • 0% Java • Native", 0xE0E7FF, 11, 0)
+
+    # 4. Two Modern Action Pill Buttons
+    bw = (cw - 10) // 2
+    draw_pill_btn(c, 14, 192, bw, 38, "Send", 0x4F46E5, 0x6366F1, 0xFFFFFF, -1)
+    draw_pill_btn(c, 14 + bw + 10, 192, bw, 38, "Request", 0x151E31, 0x151E31, 0xE2E8F0, 0x263449)
+
+    # 5. iOS-Style Interactive Toggle Card
+    draw_card(c, 14, 242, cw, 42, 12, 0x111827, 0x1E293B)
+    gui.draw_text(c, 26, 256, "Instant Transfers", 0xF1F5F9, 12, 2)
+    sw_x = W - 64; sw_y = 252
+    gui.round_rect(c, sw_x, sw_y, 38, 22, 11, instant_on ? 0x10B981 : 0x334155)
+    gui.circle(c, instant_on ? (sw_x + 27) : (sw_x + 11), sw_y + 11, 8, 0xFFFFFF)
+
+    # 6. Recent Activity Card
+    draw_card(c, 14, 296, cw, 108, 14, 0x111827, 0x1E293B)
+    gui.draw_text(c, 26, 308, "Recent Activity", 0xF8FAFC, 12, 2)
+    gui.draw_text(c, W - 64, 309, "See all", 0x818CF8, 11, 2)
+
+    # Row 1
+    gui.grad_rect(c, 26, 332, 26, 26, 13, 0x059669, 0x10B981)
+    gui.draw_text(c, 35, 339, "+", 0xFFFFFF, 13, 2)
+    gui.draw_text(c, 60, 332, "App Store", 0xF1F5F9, 12, 2)
+    gui.draw_text(c, 60, 347, "Today, 09:15", 0x64748B, 10, 0)
+    gui.draw_text(c, W - 76, 338, "+$240.00", 0x34D399, 12, 2)
+
+    gui.rect(c, 26, 365, cw - 24, 1, 0x1E293B)
+
+    # Row 2
+    gui.grad_rect(c, 26, 372, 26, 26, 13, 0x4F46E5, 0x6366F1)
+    gui.draw_text(c, 35, 379, "C", 0xFFFFFF, 12, 2)
+    gui.draw_text(c, 60, 372, "Cloud Host", 0xF1F5F9, 12, 2)
+    gui.draw_text(c, 60, 387, "Yesterday", 0x64748B, 10, 0)
+    gui.draw_text(c, W - 68, 378, "-$18.50", 0x94A3B8, 12, 2)
+
+    # 7. Floating Modern Bottom Navigation Bar
+    ny = H - 52
+    draw_card(c, 14, ny, cw, 42, 16, 0x111827, 0x1E293B)
+    navs = ["Home", "Stats", "Cards", "Profile"]
+    nw = cw // 4
+    ni = 0
+    while ni < 4 {
+        nx = 14 + ni * nw
+        if ni == tab {
+            gui.grad_rect(c, nx + 4, ny + 5, nw - 8, 32, 11, 0x4F46E5, 0x6366F1)
+        }
+        ntw = gui.text_w(navs[ni], 11, ni == tab ? 2 : 0)
+        gui.draw_text(c, nx + (nw - ntw) // 2, ny + 15, navs[ni], ni == tab ? 0xFFFFFF : 0x64748B, 11, ni == tab ? 2 : 0)
+        ni += 1
+    }
+}
+
+# Instant 1-frame Live Preview mode (called automatically by EftuIDE in ~6 ms!)
+if mobile.preview(c) {
+    render_app(c, W, H, 0, true, {"mx": -1, "my": -1, "down": false, "clicked": false, "ch": ""})
+    mobile.preview(c)
+    gui.free(c)
+    sys.exit(0)
+}
+
+# Interactive Desktop / Android window loop
+win = gui.window("EftuPay Mobile", W, H)
+if win >= 0 {
+    tab = 0
+    instant_on = true
+    while gui.is_open(win) {
+        ev = gui.poll(win)
+        if not ev.open { break }
+        if ev.clicked {
+            if ev.my >= H - 52 and ev.my <= H - 10 {
+                tab = (ev.mx - 14) // ((W - 28) // 4)
+                if tab < 0 { tab = 0 }
+                if tab > 3 { tab = 3 }
+            }
+            if ev.mx >= W - 70 and ev.my >= 242 and ev.my <= 284 {
+                instant_on = not instant_on
+                mobile.vibrate(15)
+            }
+        }
+        render_app(c, W, H, tab, instant_on, ev)
+        gui.present(win, c)
+        time.sleep(16)
+    }
+    gui.close(win)
+}
+gui.free(c)

@@ -1,4 +1,4 @@
-# EftuIDE — Pro Minimal Code Editor for EftuScript v1.2.0
+# EftuIDE — Pro Minimal Code Editor for EftuScript v1.3.0
 # Frameless custom window + Separate centered Settings window + 7 Languages
 # Crisp vector icon pack + Scrollable tabs (< / >) + Scrollable Output + Copy Output (OS Clipboard)
 # Smart Workspace (loads folder .eftu files or opens clean & empty) + Crash-proof runner
@@ -509,7 +509,7 @@ fn render_settings_window(sc, swin, sev, SW, SH, cfg, dd_st, th, tr) {
 
     # Row 6: Official GitHub Updates (whyefkan/EftuScript only)
     ry = ry + 44
-    gui.draw_text(sc, 22, ry + 6, "EftuScript v1.2.0", th.text, 13, F_UI)
+    gui.draw_text(sc, 22, ry + 6, "EftuScript v1.3.0", th.text, 13, F_UI)
     b_upd = draw_sq_btn(sc, 230, ry, 248, 28, "Check Official Updates", th.bg_btn, th.bg_btn_hov, th.text_hi, th.border, mx, my, 12, F_BOLD)
     if dd_st.has("upd_msg") and len(dd_st["upd_msg"]) > 0 {
         gui.draw_text(sc, 22, ry + 36, dd_st["upd_msg"], th.accent, 11, F_UI)
@@ -560,8 +560,8 @@ fn render_settings_window(sc, swin, sev, SW, SH, cfg, dd_st, th, tr) {
                     ud = json.decode(ures.out)
                     if ud != nil and ud.has("tag_name") { utag = str(ud["tag_name"]) }
                 } catch _ue { utag = "" }
-                if utag == "v1.2.0" {
-                    dd_st["upd_msg"] = "Up to date! (Official: v1.2.0)"
+                if utag == "v1.3.0" {
+                    dd_st["upd_msg"] = "Up to date! (Official: v1.3.0)"
                 } else if utag != "" {
                     dd_st["upd_msg"] = "New release " + utag + " available! Run: eftu update"
                 } else {
@@ -608,7 +608,7 @@ fn render_update_window(uc, uwin, uev, UW, UH, upd, is_win, tmp_dir, th, tr) {
 
     # Content
     gui.draw_text(uc, 24, 56, "New Official Release: " + upd.latest, th.text_hi, 16, F_BOLD)
-    gui.draw_text(uc, 24, 82, "Installed: v1.2.0   ->   github.com/whyefkan/EftuScript", th.text_dim, 12, F_UI)
+    gui.draw_text(uc, 24, 82, "Installed: v1.3.0   ->   github.com/whyefkan/EftuScript", th.text_dim, 12, F_UI)
 
     # Progress Bar Track + Animated Fill
     pb_x = 24; pb_y = 116; pb_w = UW - 48; pb_h = 16
@@ -685,6 +685,7 @@ fn main() {
     update_shot = ""
     force_light = false
     force_empty = false
+    force_mobile = false
     cli_target = ""
 
     ai = 0
@@ -695,6 +696,7 @@ fn main() {
         if a == "--update-shot" and ai + 1 < len(args) { update_shot = args[ai + 1]; ai = ai + 2; continue }
         if a == "--light" { force_light = true; ai = ai + 1; continue }
         if a == "--empty" { force_empty = true; ai = ai + 1; continue }
+        if a == "--mobile-preview" { force_mobile = true; ai = ai + 1; continue }
         # Skip eftu_ide.eftu itself if launched via interpreter
         if a.ends_with("eftu_ide.eftu") { ai = ai + 1; continue }
         if not a.starts_with("-") and cli_target == "" { cli_target = a }
@@ -722,7 +724,7 @@ fn main() {
         uc = gui.canvas(UW, UH)
         th0 = make_theme(cfg.dark)
         tr0 = make_i18n(cfg.lang)
-        u0 = {"latest": "v1.2.0", "state": "downloading", "pct": 64, "status": "Downloading official v1.2.0 package..."}
+        u0 = {"latest": "v1.3.0", "state": "downloading", "pct": 64, "status": "Downloading official v1.3.0 package..."}
         render_update_window(uc, -1, {"mx": -1, "my": -1, "clicked": false, "ch": ""}, UW, UH, u0, false, "/tmp", th0, tr0)
         gui.save_ppm(uc, update_shot)
         print("Saved EftuIDE update dialog preview to: " + update_shot)
@@ -811,6 +813,17 @@ fn main() {
     out_lines = []
     run_status = ""; run_ok = true
 
+    # Mobile Live Preview state (100% pixel-identical to Android NativeActivity!)
+    mob_open = force_mobile
+    mob_img_c = -1
+    mob_sig = ""
+    mob_last_edit = 0
+    mob_dirty = true
+    mob_ms = 0
+    mob_err = ""
+    mob_src_tmp = path.join(tmp_dir, "eftu_mob_live.eftu")
+    mob_ppm_tmp = path.join(tmp_dir, "eftu_mob_live.ppm")
+
     # Auto-detect eftu compiler binary next to EftuIDE executable OR in install dirs!
     exe_d = os.exe_dir()
     eftu_bin = is_win ? "eftu.exe" : "eftu"
@@ -888,7 +901,7 @@ fn main() {
                     uj = json.decode(fs.read(upd_chk_json))
                     if uj != nil and uj.has("tag_name") {
                         ut = str(uj["tag_name"])
-                        if ut != "" and ut != "v1.2.0" and upd_win < 0 {
+                        if ut != "" and ut != "v1.3.0" and upd_win < 0 {
                             upd_st["latest"] = ut
                             upd_st["state"] = "idle"
                             upd_st["pct"] = 0
@@ -924,9 +937,10 @@ fn main() {
         # === Layout Metrics ===
         title_h = 36; tab_h = 34; stat_h = 24
         side_w = W >= 700 ? 200 : 0
+        mob_w = (mob_open and W >= 860) ? 316 : 0
         cons_h = H >= 520 ? 164 : 116
         ed_x = side_w; ed_y = title_h + tab_h
-        ed_w = W - ed_x; ed_h = H - ed_y - cons_h - stat_h
+        ed_w = W - ed_x - mob_w; ed_h = H - ed_y - cons_h - stat_h
         cons_y = ed_y + ed_h; stat_y = H - stat_h
         gut_w = 48; code_x = ed_x + gut_w + 10; code_y = ed_y + 8
         code_sz = cfg.font_sz; line_h = code_sz + 8
@@ -1243,11 +1257,14 @@ fn main() {
 
         w_set = gui.text_w(tr.settings, 12, F_UI) + 34
         b_set = draw_ico_btn(c, bx, 5, w_set, 26, 2, tr.settings, set_win >= 0 ? th.accent : th.bg_btn, set_win >= 0 ? th.accent : th.bg_btn_hov, set_win >= 0 ? 0xFFFFFF : th.text, th.border, mx, my, 12, F_UI)
-        drag_start_x = bx + w_set + 10
+        bx = bx + w_set + 6
+        w_mob = gui.text_w("Mobile", 12, F_BOLD) + 22
+        b_mob = draw_sq_btn(c, bx, 5, w_mob, 26, "Mobile", mob_open ? th.accent : th.bg_btn, mob_open ? th.accent : th.bg_btn_hov, mob_open ? 0xFFFFFF : th.text, th.border, mx, my, 12, F_BOLD)
+        drag_start_x = bx + w_mob + 10
 
         win_ctrl_w = 46 * 3
         drag_end_x = W - win_ctrl_w
-        doc_title = has_file ? ((f.dirty ? "* " : "") + f.name + "  —  EftuIDE") : "EftuIDE  —  EftuScript 1.2.0"
+        doc_title = has_file ? ((f.dirty ? "* " : "") + f.name + "  —  EftuIDE") : "EftuIDE  —  EftuScript 1.3.0"
         dtw = gui.text_w(doc_title, 12, F_UI)
         dtx = drag_start_x + (drag_end_x - drag_start_x - dtw) / 2
         if dtx > drag_start_x + 8 and dtx + dtw < drag_end_x - 8 {
@@ -1283,6 +1300,7 @@ fn main() {
                     if set_win < 0 { gui.free(set_c); set_c = -1 }
                 }
             }
+            else if b_mob { mob_open = not mob_open; if mob_open { mob_dirty = true } }
             else if b_new { do_new = true }
             else if b_open { do_open = true }
             else if b_save and has_file { do_save = true }
@@ -1344,7 +1362,7 @@ fn main() {
         if tab_scroll < 0 { tab_scroll = 0 }
 
         # Reserve 52px on right for < and > scroll buttons
-        tab_max_x = W - 54
+        tab_max_x = ed_x + ed_w - 54
         tx = ed_x
         close_tab_idx = -1
         overflowed = false
@@ -1503,10 +1521,98 @@ fn main() {
         }
         draw_vscroll(c, W - 10, cons_y + 32, cons_h - 36, len(out_lines), max_out_vis, out_scroll, th)
 
+        # === 5B. RIGHT MOBILE LIVE PREVIEW PANEL (100% PIXEL-IDENTICAL TO ANDROID!) ===
+        if mob_w > 0 {
+            mob_x = W - mob_w
+            mob_h = H - title_h - stat_h
+            gui.rect(c, mob_x, title_h, mob_w, mob_h, th.bg_side)
+            gui.rect(c, mob_x, title_h, 1, mob_h, th.border)
+
+            # Panel Header
+            gui.rect(c, mob_x + 1, title_h, mob_w - 1, tab_h, th.bg_tabbar)
+            gui.rect(c, mob_x + 1, title_h + tab_h - 1, mob_w - 1, 1, th.border)
+            gui.draw_text(c, mob_x + 14, title_h + 10, "Mobile Live Preview", th.text_hi, 12, F_BOLD)
+            b_mref = draw_sq_btn(c, W - 74, title_h + 5, 64, 24, "Refresh", th.bg_btn, th.bg_btn_hov, th.text, th.border, mx, my, 11, F_UI)
+            if clicked and b_mref { mob_dirty = true; mob_last_edit = 0 }
+
+            # Auto-detect code changes and live-render current file via Zero-GCC VM
+            if has_file {
+                cur_sig = str(cur_file) + ":" + str(len(lines)) + ":" + lines.join("\n")
+                if cur_sig != mob_sig {
+                    mob_sig = cur_sig
+                    mob_dirty = true
+                    mob_last_edit = time.ms()
+                }
+                if mob_dirty and (shot_path != "" or mob_last_edit == 0 or (time.ms() - mob_last_edit) >= 240) {
+                    mob_dirty = false
+                    mt0 = time.ms()
+                    try {
+                        fs.write(mob_src_tmp, lines.join("\n") + "\n")
+                        try { fs.remove(mob_ppm_tmp) } catch _e {}
+                        mcmd = is_win ? ("cmd /c \"set EFTU_MOBILE_PREVIEW=1& set EFTU_MOBILE_W=264& set EFTU_MOBILE_H=470& set EFTU_PREVIEW_OUT=" + mob_ppm_tmp + "& \\\"" + eftu_bin + "\\\" \\\"" + mob_src_tmp + "\\\"\"") : ("EFTU_MOBILE_PREVIEW=1 EFTU_MOBILE_W=264 EFTU_MOBILE_H=470 EFTU_PREVIEW_OUT=\"" + mob_ppm_tmp + "\" \"" + eftu_bin + "\" \"" + mob_src_tmp + "\" 2>&1")
+                        mres = proc.run(mcmd)
+                        mob_ms = time.ms() - mt0
+                        if fs.exists(mob_ppm_tmp) {
+                            nimg = gui.load_img(mob_ppm_tmp)
+                            if nimg >= 0 {
+                                if mob_img_c >= 0 { gui.free(mob_img_c) }
+                                mob_img_c = nimg
+                                mob_err = ""
+                            } else { mob_err = "Preview image unreadable" }
+                        } else if not mres.ok {
+                            mob_err = "Syntax/runtime error (editing...)"
+                        } else {
+                            mob_err = "Call mobile.preview(c) to show UI"
+                        }
+                    } catch _e { mob_err = "Preview runner error" }
+                }
+            }
+
+            # Phone Bezel Frame (280x504 centered in panel)
+            bz_w = 280; bz_h = 504
+            bz_x = mob_x + (mob_w - bz_w) / 2
+            bz_y = title_h + tab_h + 14
+            gui.round_rect(c, bz_x - 2, bz_y - 2, bz_w + 4, bz_h + 4, 22, 0x334155)
+            gui.round_rect(c, bz_x, bz_y, bz_w, bz_h, 20, 0x090D16)
+            # Top speaker notch
+            gui.round_rect(c, bz_x + (bz_w - 64) / 2, bz_y + 7, 64, 6, 3, 0x1E293B)
+
+            # Live Phone Screen Viewport (264x470)
+            vp_x = bz_x + 8; vp_y = bz_y + 20; vp_w = 264; vp_h = 470
+            gui.rect(c, vp_x, vp_y, vp_w, vp_h, 0x0B1120)
+            if mob_img_c >= 0 {
+                gui.blit(c, mob_img_c, vp_x, vp_y)
+            } else {
+                gui.draw_text(c, vp_x + 34, vp_y + 200, "EftuMobile Live Preview", 0x94A3B8, 13, F_BOLD)
+                gui.draw_text(c, vp_x + 26, vp_y + 224, "Add mobile.preview(c) to app", 0x64748B, 11, F_UI)
+            }
+            # Bottom phone gesture bar
+            gui.round_rect(c, bz_x + (bz_w - 84) / 2, bz_y + bz_h - 9, 84, 4, 2, 0x475569)
+
+            # Footer: Status + One-Click Build APK button
+            foot_y = bz_y + bz_h + 10
+            if foot_y + 34 < stat_y {
+                st_txt = mob_err != "" ? mob_err : ("Live 100% Native • " + str(mob_ms) + " ms")
+                gui.draw_text(c, bz_x, foot_y + 7, st_txt, mob_err != "" ? 0xF59E0B : 0x22C55E, 11, F_UI)
+                b_apk = draw_sq_btn(c, bz_x + bz_w - 86, foot_y, 86, 26, "Build APK", th.accent, th.bg_run_hov, 0xFFFFFF, -1, mx, my, 11, F_BOLD)
+                if clicked and b_apk and has_file {
+                    aname = path.base(f.path).replace(".eftu", "")
+                    if aname == "" { aname = "EftuMobileApp" }
+                    fs.write(f.path, lines.join("\n") + "\n"); f.dirty = false
+                    ares = proc.run("\"" + eftu_bin + "\" build --android \"" + f.path + "\" \"" + aname + "\" 2>&1")
+                    out_lines = ["> eftu build --android " + f.name + " " + aname]
+                    if ares.out != "" {
+                        for aln in ares.out.replace("\r", "").split("\n") { out_lines.push(aln) }
+                    }
+                    out_scroll = 0; run_status = ares.ok ? "Android project ready!" : "Android build error"; run_ok = ares.ok
+                }
+            }
+        }
+
         # === 6. STATUS BAR (24px) ===
         gui.rect(c, 0, stat_y, W, stat_h, th.bg_status)
         th_name = cfg.dark ? tr.dark : tr.light
-        st_left = "EftuScript 1.2.0   |   " + (has_file ? f.path : work_dir) + "   |   " + tr.theme_lbl + ": " + th_name
+        st_left = "EftuScript 1.3.0   |   " + (has_file ? f.path : work_dir) + "   |   " + tr.theme_lbl + ": " + th_name
         gui.draw_text(c, 12, stat_y + 5, st_left, th.text_stat, 11, F_UI)
         r_stat = (has_file ? (tr.ln + str(cur_row + 1) + tr.col + str(cur_col + 1) + "   |   ") : "") + "UTF-8   |   " + tr.f5_run
         rsw = gui.text_w(r_stat, 11, F_UI)
@@ -1638,6 +1744,7 @@ fn main() {
         if shot_path != "" {
             gui.save_ppm(c, shot_path)
             print("Saved EftuIDE preview to: " + shot_path)
+            if mob_img_c >= 0 { gui.free(mob_img_c) }
             gui.free(c)
             return 0
         }
@@ -1649,6 +1756,7 @@ fn main() {
 
     if set_win >= 0 { gui.close(set_win); gui.free(set_c) }
     if upd_win >= 0 { gui.close(upd_win); gui.free(upd_c) }
+    if mob_img_c >= 0 { gui.free(mob_img_c) }
     if win >= 0 { gui.close(win) }
     gui.free(c)
     return 0
